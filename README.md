@@ -21,9 +21,9 @@ Browser extension (Chrome and Firefox) to help the Lichess broadcast team.
   2. `clearVariations` — deletes side lines, keeps the main line;
   3. `requestAnalysis` — requests a new computer analysis.
 
-  Each step waits for the server's `reloadStudy` confirmation (matched to our own socket
-  `sri`) before the next one is sent; if a step is not confirmed within 8 s, the rest are
-  cancelled. Lichess only analyses chapters with more than 3 moves in the main line.
+  The messages are sent in order without waiting: Lichess runs every change of a study
+  through one queue per study (`StudySequencer`), in arrival order, so the analysis
+  request is only handled after the chapter has been cleared. Lichess only analyses chapters with more than 3 moves in the main line.
 
   While the game has no result yet (`<res>` shows `*`, or is missing) the button switches
   to the *LineGraph* icon (`\ue017`) and only runs steps 1–2 (clear, no analysis request).
@@ -35,13 +35,13 @@ Browser extension (Chrome and Firefox) to help the Lichess broadcast team.
 
 - The content script runs in the *MAIN world* (the page's context) so it can use
   `window.lichess.dialog.*` and other Lichess APIs. Requires **Chrome 111+** and **Firefox 128+**.
-- `src/socket-hook.js` runs at `document_start` and wraps `WebSocket` to keep a reference
-  to the page's study socket (Lichess keeps it private), so features can send the same
-  socket messages as the Lichess UI, with the user's own permissions.
+- Socket messages (`deleteChapter`, `clearAnnotations`, ...) are sent through
+  `lichess.pubsub.emit('socket.send', type, data)`, the page's own socket. Lichess exposes
+  `lichess.pubsub` on broadcast pages to contributors only (lila commit `3aaef3f`).
 - DOM code uses **cash** (`window.cash` / `window.$`), the jQuery-like library Lichess
   already loads on every page (`public/javascripts/vendor/cash.min.js`), so the extension
   ships no library of its own. Dialog texts are built with cash's `.text()`, so chapter
-  names are always escaped. `socket-hook.js` does not use it (it runs before Lichess loads).
+  names are always escaped.
 - `chrome.i18n` is not available in that context: UI texts follow the language chosen on
   Lichess (`<html lang>`). `_locales/` only translates the extension's name/description.
 - Available icons: <https://lichess.org/assets/oops/font.html> (use `data-icon="\ueXXX"`).
@@ -62,7 +62,6 @@ Browser extension (Chrome and Firefox) to help the Lichess broadcast team.
 
 ```
 manifest.json          Manifest V3 (shared by Chrome and Firefox)
-src/socket-hook.js     Captures the study WebSocket (document_start)
 src/common.js          Shared helpers (on top of cash): i18n, icons, Lichess dialogs, chapter list, DOM watcher
 src/features/          One file per feature (reset-round, delete-chapter, reanalyse-chapter)
 src/content.css        Styles

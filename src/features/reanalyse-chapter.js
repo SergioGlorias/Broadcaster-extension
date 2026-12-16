@@ -7,7 +7,7 @@
 //      analysis (without this, Lichess refuses a new analysis request)
 //   2. clearVariations  — removes side lines, keeps the main line
 //   3. requestAnalysis  — asks for a new computer analysis
-// Each step waits for the server's confirmation before the next one is sent.
+// They are sent in order through lichess.pubsub ("socket.send").
 //
 // The button has two modes, following the chapter's result (<res>):
 //   - game in progress ("*" or no result): LineGraph icon, steps 1–2 only
@@ -50,37 +50,28 @@
 
   /** Updates icon and tooltip to the chapter's current mode. */
   function refreshState($btn, $row) {
-    if ($btn.hasClass('lbt-busy')) return;
     const mode = modeOf($row);
     if ($btn.attr('data-mode') === mode) return;
     const title = t(MODES[mode].title);
     $btn.attr({ 'data-mode': mode, 'data-icon': MODES[mode].icon, title, 'aria-label': title });
   }
 
-  async function run(chapterId, analyse) {
-    const steps = [
-      { msg: 'clearAnnotations', label: t('stepClearAnnotations'), confirm: true },
-      { msg: 'clearVariations', label: t('stepClearVariations'), confirm: true },
-    ];
-    // No study reload follows an analysis request: just send it.
-    if (analyse) steps.push({ msg: 'requestAnalysis', confirm: false });
-
-    for (const step of steps) {
-      const ok = step.confirm
-        ? await lbt.sendToStudyAndWait(step.msg, chapterId)
-        : lbt.sendToStudy(step.msg, chapterId);
-      if (!ok) {
-        await lbt.alert(step.label ? t('reanalyseFailed').replace('{step}', step.label) : t('socketError'));
-        return false;
-      }
-    }
-    return true;
+  /**
+   * Sends the steps in order. No need to wait between them: Lichess runs every
+   * change of a study through one queue per study (StudySequencer), in the
+   * order the messages arrive, so the analysis request is only handled after
+   * the chapter has been cleared.
+   */
+  function run(chapterId, analyse) {
+    const steps = ['clearAnnotations', 'clearVariations'];
+    if (analyse) steps.push('requestAnalysis');
+    return steps.every((msg) => lbt.sendToStudy(msg, chapterId));
   }
 
   lbt.addChapterButton(CLASS, ($row) => {
     const $btn = lbt.chapterActButton(CLASS, MODES.finished.icon, t(MODES.finished.title), async () => {
       const chapterId = $row.attr('data-id');
-      if (!chapterId || $btn.hasClass('lbt-busy')) return;
+      if (!chapterId) return;
 
       // Re-check now: the result may have changed since the last render.
       refreshState($btn, $row);
@@ -96,13 +87,7 @@
       // (it may have been reopened while the dialog was open).
       const analyse = mode.analyse && !isOngoing($row);
 
-      $btn.addClass('lbt-busy').attr('aria-busy', 'true');
-      try {
-        await run(chapterId, analyse);
-      } finally {
-        $btn.removeClass('lbt-busy').removeAttr('aria-busy');
-        refreshState($btn, $row);
-      }
+      if (!run(chapterId, analyse)) await lbt.alert(t('socketError'));
     });
     refreshState($btn, $row);
     return $btn;

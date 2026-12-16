@@ -31,7 +31,7 @@
       deleteChapterConfirm: 'Delete chapter {chapter}?',
       deleteChapterWarning: 'This cannot be undone.',
       deleteChapterOk: 'Delete',
-      socketError: 'Could not reach the Lichess server. Reload the page and try again.',
+      socketError: 'Lichess socket not available (lichess.pubsub). Reload the page and try again.',
       reanalyseTitle: 'Clear and re-analyse',
       reanalyseConfirm: 'Re-analyse chapter {chapter}?',
       reanalyseSteps:
@@ -42,9 +42,6 @@
       clearSteps:
         '1. Delete all comments, glyphs and the current computer analysis\n2. Delete all variations (keeps the main line)\n\nNo analysis is requested: the game is still in progress.',
       clearOk: 'Clear',
-      reanalyseFailed: 'Step "{step}" was not confirmed by the server. The remaining steps were cancelled.',
-      stepClearAnnotations: 'Clear annotations',
-      stepClearVariations: 'Clear variations',
     },
     pt: {
       ok: 'OK',
@@ -57,7 +54,7 @@
       deleteChapterConfirm: 'Apagar o capítulo {chapter}?',
       deleteChapterWarning: 'Esta ação não pode ser desfeita.',
       deleteChapterOk: 'Apagar',
-      socketError: 'Não foi possível contactar o servidor do Lichess. Recarregue a página e tente novamente.',
+      socketError: 'O socket do Lichess não está disponível (lichess.pubsub). Recarregue a página e tente novamente.',
       reanalyseTitle: 'Limpar e voltar a analisar',
       reanalyseConfirm: 'Voltar a analisar o capítulo {chapter}?',
       reanalyseSteps:
@@ -68,9 +65,6 @@
       clearSteps:
         '1. Apagar todos os comentários, símbolos e a análise de computador atual\n2. Apagar todas as variantes (mantém a linha principal)\n\nNão é pedida análise: o jogo ainda está a decorrer.',
       clearOk: 'Limpar',
-      reanalyseFailed: 'O passo "{step}" não foi confirmado pelo servidor. Os restantes passos foram cancelados.',
-      stepClearAnnotations: 'Limpar anotações',
-      stepClearVariations: 'Limpar variantes',
     },
   };
   const lang = (document.documentElement.lang || 'en').slice(0, 2).toLowerCase();
@@ -83,6 +77,19 @@
     trash: '\ue04f', // Trash
     microscope: '\ue01f', // Microscope
     lineGraph: '\ue017', // LineGraph
+  };
+
+  // ---- Study socket -----------------------------------------------------------
+  // On broadcast pages Lichess exposes its pubsub to contributors as
+  // window.lichess.pubsub (lila commit 3aaef3f). Emitting "socket.send" sends a
+  // message on the page's own socket, exactly like the Lichess UI does.
+
+  /** Sends {t, d} on the study socket. Returns false if pubsub is unavailable. */
+  lbt.sendToStudy = (t, d) => {
+    const pubsub = window.lichess?.pubsub;
+    if (!pubsub?.emit) return false;
+    pubsub.emit('socket.send', t, d);
+    return true;
   };
 
   // ---- Dialogs (Lichess's own, with native fallbacks) -----------------------
