@@ -1,0 +1,36 @@
+/* Lichess Broadcaster Tools */
+
+/* Icon button in the Broadcast manager header, styled like the gear link. */
+.relay-admin .lbt-reset-round {
+  background: none;
+  border: none;
+  padding: 0 .4em;
+  /* The header is flex "space-between": the auto margin keeps this button
+     glued to the gear link instead of floating in the middle. */
+  margin: 0 0 0 auto;
+  font-size: inherit;
+  line-height: inherit;
+  color: inherit;
+  opacity: .7;
+  cursor: pointer;
+  transition: color 150ms, opacity 150ms;
+}
+.relay-admin .lbt-reset-round::before {
+  font-family: lichess;
+  content: attr(data-icon);
+}
+.relay-admin .lbt-reset-round:hover,
+.relay-admin .lbt-reset-round:focus-visible {
+  opacity: 1;
+  color: var(--c-bad, #dc322f);
+}
+.relay-admin .lbt-reset-round:disabled {
+  cursor: wait;
+}
+.relay-admin .lbt-reset-round.lbt-busy::before {
+  display: inline-block;
+  animation: lbt-spin 1s linear infinite;
+}
+@keyframes lbt-spin {
+  to { transform: rotate(360deg); }
+}
