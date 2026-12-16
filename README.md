@@ -80,5 +80,5 @@ _locales/              Translated name/description (en, pt_PT, pt_BR)
 ## Packaging
 
 ```sh
-zip -r lichess-broadcaster-tools.zip manifest.json src _locales
+zip -r lichess-broadcaster-tools.zip manifest.json src _locales icons
 ```
