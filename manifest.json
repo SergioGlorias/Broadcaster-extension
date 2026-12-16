@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "__MSG_extName__",
   "description": "__MSG_extDescription__",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "default_locale": "en",
   "content_scripts": [
     {
@@ -27,7 +27,15 @@
   "browser_specific_settings": {
     "gecko": {
       "id": "broadcaster-tools@lichess-broadcasters",
-      "strict_min_version": "128.0"
+      "strict_min_version": "140.0",
+      "data_collection_permissions": {
+        "required": [
+          "none"
+        ]
+      }
+    },
+    "gecko_android": {
+      "strict_min_version": "142.0"
     }
   },
   "minimum_chrome_version": "111",

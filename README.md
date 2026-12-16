@@ -34,7 +34,7 @@ Browser extension (Chrome and Firefox) to help the Lichess broadcast team.
 ## Technical notes
 
 - The content script runs in the *MAIN world* (the page's context) so it can use
-  `window.lichess.dialog.*` and other Lichess APIs. Requires **Chrome 111+** and **Firefox 128+**.
+  `window.lichess.dialog.*` and other Lichess APIs. Requires **Chrome 111+** and **Firefox 140+** (142+ on Android).
 - Socket messages (`deleteChapter`, `clearAnnotations`, ...) are sent through
   `lichess.pubsub.emit('socket.send', type, data)`, the page's own socket. Lichess exposes
   `lichess.pubsub` on broadcast pages to contributors only (lila commit `3aaef3f`).
@@ -62,7 +62,7 @@ The extension runs on broadcast pages (`/broadcast/*`) of:
 2. Enable **Developer mode**
 3. Click **Load unpacked** → select this folder
 
-### Firefox (128+)
+### Firefox (140+)
 1. Open `about:debugging#/runtime/this-firefox`
 2. Click **Load Temporary Add-on…** → select `manifest.json`
    (stays active until Firefox is closed; a permanent install requires signing on addons.mozilla.org)
@@ -80,5 +80,16 @@ _locales/              Translated name/description (en, pt_PT, pt_BR)
 ## Packaging
 
 ```sh
+rm -f lichess-broadcaster-tools.zip
 zip -r lichess-broadcaster-tools.zip manifest.json src _locales icons
 ```
+
+Lint the **zip**, not the project folder (otherwise `.git/` hooks are flagged as binary files):
+
+```sh
+npx addons-linter lichess-broadcaster-tools.zip
+```
+
+Firefox requires `browser_specific_settings.gecko.data_collection_permissions` for new
+extensions. This extension collects no data, so it declares `"required": ["none"]`; that key
+needs Firefox 140+ (Android 142+), hence the minimum versions in the manifest.
