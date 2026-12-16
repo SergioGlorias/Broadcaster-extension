@@ -4,21 +4,19 @@
   'use strict';
 
   const lbt = window.__lbt;
-  const { t, icons, escapeHtml } = lbt;
+  if (!lbt?.$) return;
+  const { t, icons } = lbt;
 
-  lbt.addChapterButton('lbt-delete-chapter', (row) =>
-    lbt.chapterActButton('lbt-delete-chapter', icons.trash, t('deleteChapterTitle'), async () => {
-      const chapterId = row.dataset.id;
+  const CLASS = 'lbt-delete-chapter';
+
+  lbt.addChapterButton(CLASS, ($row) =>
+    lbt.chapterActButton(CLASS, icons.trash, t('deleteChapterTitle'), async () => {
+      const chapterId = $row.attr('data-id');
       if (!chapterId) return;
-      const label = lbt.chapterLabel(row);
 
-      const ok = await lbt.confirmHtml(
-        `${lbt.chapterQuestionHtml(t('deleteChapterConfirm'), row)}<br><br>${escapeHtml(t('deleteChapterWarning'))}`,
-        {
-          ok: t('deleteChapterOk'),
-          danger: true,
-          plainText: `${t('deleteChapterConfirm').replace('{chapter}', `"${label}"`)}\n\n${t('deleteChapterWarning')}`,
-        },
+      const ok = await lbt.confirmDialog(
+        lbt.chapterMessage(t('deleteChapterConfirm'), lbt.chapterLabel($row), t('deleteChapterWarning')),
+        { ok: t('deleteChapterOk'), danger: true },
       );
       if (!ok) return;
 

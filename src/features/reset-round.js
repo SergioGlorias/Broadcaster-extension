@@ -3,17 +3,12 @@
 (() => {
   'use strict';
 
-  const { t, icons, confirm, onDomChange } = window.__lbt;
+  const lbt = window.__lbt;
+  if (!lbt?.$) return;
+  const { $, t, icons } = lbt;
 
-  const BUTTON_CLASS = 'lbt-reset-round';
+  const CLASS = 'lbt-reset-round';
   const ROUND_ID_RE = /\/broadcast\/round\/(\w{8})\/edit/;
-
-  /** Finds the round id from the gear (edit) link inside the Broadcast manager. */
-  function findRoundId(panel) {
-    const link = panel.querySelector('a[href*="/broadcast/round/"][href$="/edit"]');
-    const match = link?.getAttribute('href')?.match(ROUND_ID_RE);
-    return match ? match[1] : null;
-  }
 
   /**
    * Submits a regular POST form, exactly like "Reset this round" on the round
@@ -21,56 +16,45 @@
    * Lichess checks for CSRF protection. Lichess then redirects to the round.
    */
   function resetRound(roundId) {
-    const form = document.createElement('form');
-    form.method = 'POST';
-    form.action = `/broadcast/round/${roundId}/reset`;
-    form.hidden = true;
-    document.body.appendChild(form);
-    form.submit();
+    const $form = $('form').attr('method', 'POST').attr('hidden', true).attr('action', `/broadcast/round/${roundId}/reset`);
+    $('body').append($form);
+    $form[0].submit();
   }
 
   function createButton(roundId) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = BUTTON_CLASS;
-    btn.dataset.roundId = roundId;
-    btn.dataset.icon = icons.reload;
-    btn.title = t('resetTitle');
-    btn.setAttribute('aria-label', t('resetTitle'));
-    btn.addEventListener('click', async (e) => {
+    const $btn = $('<button type="button">')
+      .addClass(CLASS)
+      .attr({ 'data-round-id': roundId, 'data-icon': icons.reload, title: t('resetTitle'), 'aria-label': t('resetTitle') });
+    $btn.on('click', async (e) => {
       e.preventDefault();
       e.stopPropagation();
-      if (btn.disabled) return;
-      btn.disabled = true;
-      const ok = await confirm(t('resetConfirm'), t('resetOk'), t('cancel'));
-      if (!ok) {
-        btn.disabled = false;
-        return;
-      }
-      btn.classList.add('lbt-busy');
+      if ($btn.prop('disabled')) return;
+      $btn.prop('disabled', true);
+      const ok = await lbt.confirm(t('resetConfirm'), t('resetOk'), t('cancel'));
+      if (!ok) return $btn.prop('disabled', false);
+      $btn.addClass('lbt-busy');
       resetRound(roundId);
     });
-    return btn;
+    return $btn;
   }
 
-  onDomChange(() => {
-    const panel = document.querySelector('.relay-admin');
-    if (!panel) return;
+  lbt.onDomChange(() => {
+    const $panel = $('.relay-admin').first();
+    if (!$panel.length) return;
 
-    const roundId = findRoundId(panel);
+    // The round id comes from the gear (edit) link of the Broadcast manager.
+    const $gear = $panel.find('h2 a[href*="/broadcast/round/"][href$="/edit"]').first();
+    const roundId = $gear.attr('href')?.match(ROUND_ID_RE)?.[1];
     if (!roundId) return;
 
-    const existing = panel.querySelector(`.${BUTTON_CLASS}`);
-    if (existing) {
+    const $existing = $panel.find(`.${CLASS}`);
+    if ($existing.length) {
       // Round changed without a full page reload: replace the button.
-      if (existing.dataset.roundId === roundId) return;
-      existing.remove();
+      if ($existing.attr('data-round-id') === roundId) return;
+      $existing.remove();
     }
 
-    // Place it right before the gear (edit) link so both sit together on the right.
-    const btn = createButton(roundId);
-    const gear = panel.querySelector('h2 a[href$="/edit"]');
-    if (gear) gear.before(btn);
-    else (panel.querySelector('h2') ?? panel).appendChild(btn);
+    // Right before the gear, so both sit together on the right.
+    $gear.before(createButton(roundId));
   });
 })();

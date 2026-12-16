@@ -88,3 +88,9 @@
   color: var(--c-primary, #3692e7);
   opacity: 1;
 }
+
+/* Extra text in confirmation dialogs (keeps line breaks). */
+.dialog-content .lbt-dialog-extra {
+  white-space: pre-line;
+  margin-top: 1em;
+}

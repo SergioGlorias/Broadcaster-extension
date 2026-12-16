@@ -17,6 +17,7 @@
   'use strict';
 
   const lbt = window.__lbt;
+  if (!lbt?.$) return;
   const { t, icons } = lbt;
 
   const CLASS = 'lbt-reanalyse-chapter';
@@ -41,21 +42,19 @@
   };
 
   /** Game still running: <res> shows "*" (or there is no result at all). */
-  const isOngoing = (row) => {
-    const res = row.querySelector(':scope > res')?.textContent.trim();
+  const isOngoing = ($row) => {
+    const res = lbt.chapterResult($row);
     return !res || res === '*';
   };
-  const modeOf = (row) => (isOngoing(row) ? 'ongoing' : 'finished');
+  const modeOf = ($row) => (isOngoing($row) ? 'ongoing' : 'finished');
 
   /** Updates icon and tooltip to the chapter's current mode. */
-  function refreshState(btn, row) {
-    if (btn.classList.contains('lbt-busy')) return;
-    const mode = modeOf(row);
-    if (btn.dataset.mode === mode) return;
-    btn.dataset.mode = mode;
-    btn.dataset.icon = MODES[mode].icon;
-    btn.title = t(MODES[mode].title);
-    btn.setAttribute('aria-label', btn.title);
+  function refreshState($btn, $row) {
+    if ($btn.hasClass('lbt-busy')) return;
+    const mode = modeOf($row);
+    if ($btn.attr('data-mode') === mode) return;
+    const title = t(MODES[mode].title);
+    $btn.attr({ 'data-mode': mode, 'data-icon': MODES[mode].icon, title, 'aria-label': title });
   }
 
   async function run(chapterId, analyse) {
@@ -78,47 +77,37 @@
     return true;
   }
 
-  lbt.addChapterButton(CLASS, (row) => {
-    const btn = lbt.chapterActButton(CLASS, MODES.finished.icon, t(MODES.finished.title), async () => {
-      const chapterId = row.dataset.id;
-      if (!chapterId || btn.classList.contains('lbt-busy')) return;
+  lbt.addChapterButton(CLASS, ($row) => {
+    const $btn = lbt.chapterActButton(CLASS, MODES.finished.icon, t(MODES.finished.title), async () => {
+      const chapterId = $row.attr('data-id');
+      if (!chapterId || $btn.hasClass('lbt-busy')) return;
 
       // Re-check now: the result may have changed since the last render.
-      refreshState(btn, row);
-      const mode = MODES[modeOf(row)];
-      const label = lbt.chapterLabel(row);
+      refreshState($btn, $row);
+      const mode = MODES[modeOf($row)];
 
-      const ok = await lbt.confirmHtml(
-        `${lbt.chapterQuestionHtml(t(mode.confirm), row)}<br><br>${lbt.textToHtml(t(mode.steps))}`,
-        {
-          ok: t(mode.ok),
-          danger: true,
-          plainText: `${t(mode.confirm).replace('{chapter}', `"${label}"`)}\n\n${t(mode.steps)}`,
-        },
-      );
+      const ok = await lbt.confirmDialog(lbt.chapterMessage(t(mode.confirm), lbt.chapterLabel($row), t(mode.steps)), {
+        ok: t(mode.ok),
+        danger: true,
+      });
       if (!ok) return;
 
       // Only analyse if the user confirmed it AND the game is still finished
       // (it may have been reopened while the dialog was open).
-      const analyse = mode.analyse && !isOngoing(row);
+      const analyse = mode.analyse && !isOngoing($row);
 
-      btn.classList.add('lbt-busy');
-      btn.setAttribute('aria-busy', 'true');
+      $btn.addClass('lbt-busy').attr('aria-busy', 'true');
       try {
         await run(chapterId, analyse);
       } finally {
-        btn.classList.remove('lbt-busy');
-        btn.removeAttribute('aria-busy');
-        refreshState(btn, row);
+        $btn.removeClass('lbt-busy').removeAttr('aria-busy');
+        refreshState($btn, $row);
       }
     });
-    refreshState(btn, row);
-    return btn;
+    refreshState($btn, $row);
+    return $btn;
   });
 
   // Keep every button in sync with its chapter's result ("*" -> "1-0", ...).
-  lbt.onDomChange(() => {
-    for (const btn of document.querySelectorAll(`.study__chapters .study-list > button[data-id] > .${CLASS}`))
-      refreshState(btn, btn.parentElement);
-  });
+  lbt.onDomChange(() => lbt.eachChapterButton(CLASS, refreshState));
 })();

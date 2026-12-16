@@ -38,6 +38,10 @@ Browser extension (Chrome and Firefox) to help the Lichess broadcast team.
 - `src/socket-hook.js` runs at `document_start` and wraps `WebSocket` to keep a reference
   to the page's study socket (Lichess keeps it private), so features can send the same
   socket messages as the Lichess UI, with the user's own permissions.
+- DOM code uses **cash** (`window.cash` / `window.$`), the jQuery-like library Lichess
+  already loads on every page (`public/javascripts/vendor/cash.min.js`), so the extension
+  ships no library of its own. Dialog texts are built with cash's `.text()`, so chapter
+  names are always escaped. `socket-hook.js` does not use it (it runs before Lichess loads).
 - `chrome.i18n` is not available in that context: UI texts follow the language chosen on
   Lichess (`<html lang>`). `_locales/` only translates the extension's name/description.
 - Available icons: <https://lichess.org/assets/oops/font.html> (use `data-icon="\ueXXX"`).
@@ -59,7 +63,7 @@ Browser extension (Chrome and Firefox) to help the Lichess broadcast team.
 ```
 manifest.json          Manifest V3 (shared by Chrome and Firefox)
 src/socket-hook.js     Captures the study WebSocket (document_start)
-src/common.js          Shared helpers: i18n, icons, Lichess dialogs, DOM watcher
+src/common.js          Shared helpers (on top of cash): i18n, icons, Lichess dialogs, chapter list, DOM watcher
 src/features/          One file per feature (reset-round, delete-chapter, reanalyse-chapter)
 src/content.css        Styles
 _locales/              Translated name/description (en, pt_PT, pt_BR)

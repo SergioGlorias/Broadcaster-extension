@@ -6,6 +6,16 @@
 
   const lbt = (window.__lbt ??= {});
 
+  // cash (https://github.com/fabiospampinato/cash) is the jQuery-like library
+  // Lichess loads on every page (public/javascripts/vendor/cash.min.js) and
+  // exposes as window.cash / window.$. We reuse it instead of shipping our own.
+  const $ = window.cash;
+  if (!$) {
+    console.error('[Lichess Broadcaster Tools] cash not found on this page: extension disabled.');
+    return;
+  }
+  lbt.$ = $;
+
   // ---- i18n -----------------------------------------------------------------
   // chrome.i18n is not available in the MAIN world, so follow the language the
   // user chose on Lichess (<html lang="...">).
@@ -75,12 +85,6 @@
     lineGraph: '\ue017', // LineGraph
   };
 
-  // ---- HTML -----------------------------------------------------------------
-  lbt.escapeHtml = (s) =>
-    String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-
-  const textToHtml = (s) => lbt.escapeHtml(s).replace(/\n/g, '<br>');
-
   // ---- Dialogs (Lichess's own, with native fallbacks) -----------------------
 
   /** Plain-text confirm using lichess.dialog.confirm. */
@@ -91,18 +95,24 @@
   };
 
   /**
-   * Confirm whose message is trusted HTML (escape any user data first).
-   * Mirrors lichess.dialog.confirm, built with lichess.dialog.domDialog.
+   * Confirm dialog whose message is a cash collection (built with .text(), so
+   * user data such as chapter names is always escaped). Mirrors
+   * lichess.dialog.confirm, built with lichess.dialog.domDialog.
    * `danger` makes the OK button red and focuses Cancel instead.
    */
-  lbt.confirmHtml = async (html, { ok = lbt.t('ok'), cancel = lbt.t('cancel'), danger = false, plainText } = {}) => {
+  lbt.confirmDialog = async ($message, { ok = lbt.t('ok'), cancel = lbt.t('cancel'), danger = false } = {}) => {
     const dialog = window.lichess?.dialog;
-    if (!dialog?.domDialog) return window.confirm(plainText ?? html.replace(/<[^>]*>/g, ''));
+    if (!dialog?.domDialog) return window.confirm($message.text());
+
+    const $content = $('<div>').append(
+      $message,
+      $('<span>').append(
+        $('<button class="button button-empty cancel">').text(cancel),
+        $('<button class="button ok">').toggleClass('button-red', danger).text(ok),
+      ),
+    );
     const dlg = await dialog.domDialog({
-      htmlText:
-        `<div>${html}</div>` +
-        `<span><button class="button button-empty cancel">${lbt.escapeHtml(cancel)}</button>` +
-        `<button class="button ok${danger ? ' button-red' : ''}">${lbt.escapeHtml(ok)}</button></span>`,
+      htmlText: $content.html(),
       class: 'alert',
       modal: true,
       show: true,
@@ -121,55 +131,66 @@
     window.alert(msg);
   };
 
-  lbt.textToHtml = textToHtml;
+  /**
+   * Dialog message: `template` with {chapter} replaced by the highlighted
+   * chapter name, plus optional extra text (newlines are kept).
+   */
+  lbt.chapterMessage = (template, label, extra) => {
+    const [before, after = ''] = template.split('{chapter}');
+    const $msg = $('<div>').append(
+      document.createTextNode(before),
+      $('<strong class="lbt-chapter-name">').text(label),
+      document.createTextNode(after),
+    );
+    if (extra) $msg.append($('<div class="lbt-dialog-extra">').text(extra));
+    return $msg;
+  };
 
   // ---- Study chapter list ---------------------------------------------------
 
+  const CHAPTER_ROWS = '.study__chapters .study-list > button[data-id]';
+
   /** "3. White - Black" from a chapter row of div.study-list. */
-  lbt.chapterLabel = (row) => {
-    const num = row.querySelector(':scope > span')?.textContent.trim();
-    const name = row.querySelector(':scope > h3')?.textContent.trim() || '?';
+  lbt.chapterLabel = ($row) => {
+    const num = $row.children('span').first().text().trim();
+    const name = $row.children('h3').first().text().trim() || '?';
     return num ? `${num}. ${name}` : name;
   };
 
-  /** Confirm question with the chapter name highlighted, e.g. "Delete chapter <b>3. X</b>?" */
-  lbt.chapterQuestionHtml = (template, row) =>
-    lbt
-      .escapeHtml(template)
-      .replace('{chapter}', `<strong class="lbt-chapter-name">${lbt.escapeHtml(lbt.chapterLabel(row))}</strong>`);
+  /** Text of the chapter's <res> ("1-0", "*", ...), '' if none. */
+  lbt.chapterResult = ($row) => $row.children('res').first().text().trim();
 
   /**
-   * Adds a button (made by `create(row)`) to every chapter row the user can
+   * Adds a button (made by `create($row)`) to every chapter row the user can
    * edit, i.e. rows that have Lichess's gear (.act) button.
    */
   lbt.addChapterButton = (className, create) =>
     lbt.onDomChange(() => {
-      const rows = document.querySelectorAll('.study__chapters .study-list > button[data-id]');
-      for (const row of rows) {
-        if (row.querySelector(`:scope > .${className}`)) continue;
-        const gear = row.querySelector(':scope > .act:not([class*="lbt-"])');
-        if (!gear) continue;
-        gear.before(create(row));
-      }
+      $(CHAPTER_ROWS).each((_, row) => {
+        const $row = $(row);
+        if ($row.children(`.${className}`).length) return;
+        const $gear = $row.children('.act').not('[class*="lbt-"]');
+        if ($gear.length) $gear.before(create($row));
+      });
     });
+
+  /** All buttons of a feature currently in the list, with their row. */
+  lbt.eachChapterButton = (className, fn) =>
+    $(`${CHAPTER_ROWS} > .${className}`).each((_, btn) => fn($(btn), $(btn).parent()));
 
   /** Icon button styled like Lichess's chapter gear (.act). */
   lbt.chapterActButton = (className, icon, title, onClick) => {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = `act ${className}`;
-    btn.dataset.icon = icon;
-    btn.title = title;
-    btn.setAttribute('aria-label', title);
-    btn.addEventListener('click', (e) => {
+    const $btn = $('<button type="button">')
+      .addClass(`act ${className}`)
+      .attr({ 'data-icon': icon, title, 'aria-label': title });
+    $btn.on('click', (e) => {
       // The chapter row is itself a button: don't open the chapter.
       e.preventDefault();
       e.stopPropagation();
-      btn.blur();
-      if (btn.disabled) return;
-      onClick(btn);
+      $btn[0].blur();
+      onClick($btn);
     });
-    return btn;
+    return $btn;
   };
 
   // ---- DOM watching -----------------------------------------------------------
