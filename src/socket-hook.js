@@ -46,4 +46,38 @@
     ws.send(JSON.stringify(d === undefined ? { t } : { t, d }));
     return true;
   };
+
+  /**
+   * Sends a message and waits until the server confirms *our* change: after a
+   * study change Lichess broadcasts {t: "reloadStudy", d: {w: {u, s}}}, where
+   * `s` is the sri (socket id) of whoever made the change.
+   * Resolves true when confirmed, false on timeout / no socket.
+   */
+  lbt.sendToStudyAndWait = (t, d, { waitFor = 'reloadStudy', timeout = 8000 } = {}) =>
+    new Promise((resolve) => {
+      const ws = studySocket();
+      if (!ws) return resolve(false);
+      const sri = new URL(ws.url).searchParams.get('sri');
+
+      const done = (ok) => {
+        clearTimeout(timer);
+        ws.removeEventListener('message', onMessage);
+        resolve(ok);
+      };
+      const onMessage = (e) => {
+        if (typeof e.data !== 'string' || e.data[0] !== '{') return; // pings, etc.
+        let msg;
+        try {
+          msg = JSON.parse(e.data);
+        } catch {
+          return;
+        }
+        if (msg.t !== waitFor) return;
+        const who = msg.d?.w?.s;
+        if (!sri || !who || who === sri) done(true);
+      };
+      const timer = setTimeout(() => done(false), timeout);
+      ws.addEventListener('message', onMessage);
+      ws.send(JSON.stringify(d === undefined ? { t } : { t, d }));
+    });
 })();

@@ -13,6 +13,21 @@ Browser extension (Chrome and Firefox) to help the Lichess broadcast team.
   (`div.study-list`), next to the chapter gear. The confirmation dialog highlights the
   name of the chapter that will be deleted. Sends the same `deleteChapter` socket message
   as the "Delete chapter" button of the chapter edit form. Only shown to contributors.
+- **Clear and re-analyse** — 🔬 icon (*Microscope*, `\ue01f`) on each chapter, for when
+  the automatic broadcast analysis started at the wrong time and is incomplete. After a
+  confirmation (with the chapter name highlighted) it runs, in order:
+  1. `clearAnnotations` — deletes comments, glyphs **and the current computer analysis**
+     (without this Lichess refuses a new analysis request);
+  2. `clearVariations` — deletes side lines, keeps the main line;
+  3. `requestAnalysis` — requests a new computer analysis.
+
+  Each step waits for the server's `reloadStudy` confirmation (matched to our own socket
+  `sri`) before the next one is sent; if a step is not confirmed within 8 s, the rest are
+  cancelled. Lichess only analyses chapters with more than 3 moves in the main line.
+
+  While the game has no result yet (`<res>` shows `*`, or is missing) the button switches
+  to the *LineGraph* icon (`\ue017`) and only runs steps 1–2 (clear, no analysis request).
+  It switches back to the microscope as soon as a result appears.
 - **Selected chapter highlight** — the active chapter in the list gets a stronger
   background, a left accent bar and a bold name, so it is easy to spot.
 
@@ -45,7 +60,7 @@ Browser extension (Chrome and Firefox) to help the Lichess broadcast team.
 manifest.json          Manifest V3 (shared by Chrome and Firefox)
 src/socket-hook.js     Captures the study WebSocket (document_start)
 src/common.js          Shared helpers: i18n, icons, Lichess dialogs, DOM watcher
-src/features/          One file per feature (reset-round, delete-chapter)
+src/features/          One file per feature (reset-round, delete-chapter, reanalyse-chapter)
 src/content.css        Styles
 _locales/              Translated name/description (en, pt_PT, pt_BR)
 ```

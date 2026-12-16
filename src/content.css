@@ -38,13 +38,29 @@
 /* ---- Delete chapter button (study list) --------------------------------- */
 /* Base look comes from Lichess's `.act` class (same as the chapter gear).   */
 
-/* Keep [title, result] [trash] [gear] order even when Lichess re-renders. */
-.study__chapters .study-list > button > .lbt-delete-chapter {
+/* Keep [title, result] [re-analyse] [trash] [gear] order even when Lichess re-renders. */
+.study__chapters .study-list > button > .lbt-reanalyse-chapter {
   order: 1;
   margin-inline-end: 0;
 }
-.study__chapters .study-list > button > .act:not(.lbt-delete-chapter) {
+.study__chapters .study-list > button > .lbt-delete-chapter {
   order: 2;
+  margin-inline-end: 0;
+}
+.study__chapters .study-list > button > .act:not([class*="lbt-"]) {
+  order: 3;
+}
+
+/* Re-analyse in progress: keep it visible and pulsing. */
+.study__chapters .study-list > button > .lbt-reanalyse-chapter.lbt-busy {
+  opacity: 1 !important;
+  cursor: wait;
+}
+.study__chapters .study-list > button > .lbt-reanalyse-chapter.lbt-busy::before {
+  animation: lbt-pulse .7s ease-in-out infinite alternate;
+}
+@keyframes lbt-pulse {
+  to { opacity: .25; }
 }
 .study__chapters .study-list > button > .lbt-delete-chapter:hover,
 .study__chapters .study-list > button > .lbt-delete-chapter:focus-visible {
