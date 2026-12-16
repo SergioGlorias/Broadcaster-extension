@@ -46,6 +46,15 @@ Browser extension (Chrome and Firefox) to help the Lichess broadcast team.
   Lichess (`<html lang>`). `_locales/` only translates the extension's name/description.
 - Available icons: <https://lichess.org/assets/oops/font.html> (use `data-icon="\ueXXX"`).
 
+## Sites
+
+The extension runs on broadcast pages (`/broadcast/*`) of:
+
+- `lichess.org` — production
+- `lichess.dev` — Lichess test server
+- `preview.lichess.app` and any `*.preview.lichess.app` — preview deployments
+  (in match patterns `*.preview.lichess.app` also matches `preview.lichess.app` itself)
+
 ## Install (development mode)
 
 ### Chrome / Edge / Brave
