@@ -1,44 +1,10 @@
-// Lichess Broadcaster Tools — content script
-// Runs in the page's MAIN world so it can use Lichess's own UI helpers
-// (window.lichess.dialog.*). Adds a quick "Reset round" icon button to the
-// Broadcast manager panel.
+// Feature: "Reset round" icon button in the Broadcast manager header.
 
 (() => {
   'use strict';
 
-  // ---- i18n -----------------------------------------------------------------
-  // chrome.i18n is not available in the MAIN world, so follow the language the
-  // user chose on Lichess (<html lang="...">).
-  const MESSAGES = {
-    en: {
-      resetTitle: 'Reset round',
-      resetConfirm:
-        'Reset this round?\nAll games will be deleted and the sync will start again from the source.',
-      resetOk: 'Reset',
-      cancel: 'Cancel',
-    },
-    pt: {
-      resetTitle: 'Reiniciar ronda',
-      resetConfirm:
-        'Reiniciar esta ronda?\nTodos os jogos serão apagados e a sincronização recomeça a partir da fonte.',
-      resetOk: 'Reiniciar',
-      cancel: 'Cancelar',
-    },
-  };
-  const lang = (document.documentElement.lang || 'en').slice(0, 2).toLowerCase();
-  const t = (key) => (MESSAGES[lang] ?? MESSAGES.en)[key] ?? MESSAGES.en[key];
+  const { t, icons, confirm, onDomChange } = window.__lbt;
 
-  // ---- Lichess helpers -------------------------------------------------------
-  const ICON_RELOAD = ''; // "Reload" — https://lichess.org/assets/oops/font.html
-
-  /** Lichess's own confirm dialog, falling back to the native one. */
-  async function confirmDialog(msg, ok, cancel) {
-    const dialog = window.lichess?.dialog;
-    if (dialog?.confirm) return dialog.confirm(msg, ok, cancel);
-    return window.confirm(msg);
-  }
-
-  // ---- Feature: reset round ------------------------------------------------
   const BUTTON_CLASS = 'lbt-reset-round';
   const ROUND_ID_RE = /\/broadcast\/round\/(\w{8})\/edit/;
 
@@ -68,7 +34,7 @@
     btn.type = 'button';
     btn.className = BUTTON_CLASS;
     btn.dataset.roundId = roundId;
-    btn.dataset.icon = ICON_RELOAD;
+    btn.dataset.icon = icons.reload;
     btn.title = t('resetTitle');
     btn.setAttribute('aria-label', t('resetTitle'));
     btn.addEventListener('click', async (e) => {
@@ -76,7 +42,7 @@
       e.stopPropagation();
       if (btn.disabled) return;
       btn.disabled = true;
-      const ok = await confirmDialog(t('resetConfirm'), t('resetOk'), t('cancel'));
+      const ok = await confirm(t('resetConfirm'), t('resetOk'), t('cancel'));
       if (!ok) {
         btn.disabled = false;
         return;
@@ -87,8 +53,7 @@
     return btn;
   }
 
-  /** Injects (or refreshes) the button in the Broadcast manager header. */
-  function inject() {
+  onDomChange(() => {
     const panel = document.querySelector('.relay-admin');
     if (!panel) return;
 
@@ -107,17 +72,5 @@
     const gear = panel.querySelector('h2 a[href$="/edit"]');
     if (gear) gear.before(btn);
     else (panel.querySelector('h2') ?? panel).appendChild(btn);
-  }
-
-  // Lichess re-renders the panel dynamically (snabbdom), so keep watching.
-  let scheduled = false;
-  new MutationObserver(() => {
-    if (scheduled) return;
-    scheduled = true;
-    requestAnimationFrame(() => {
-      scheduled = false;
-      inject();
-    });
-  }).observe(document.body, { childList: true, subtree: true });
-  inject();
+  });
 })();

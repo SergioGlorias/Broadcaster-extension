@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "__MSG_extName__",
   "description": "__MSG_extDescription__",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "default_locale": "en",
   "content_scripts": [
     {
@@ -10,7 +10,19 @@
         "https://lichess.org/broadcast/*"
       ],
       "js": [
-        "src/content.js"
+        "src/socket-hook.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://lichess.org/broadcast/*"
+      ],
+      "js": [
+        "src/common.js",
+        "src/features/reset-round.js",
+        "src/features/delete-chapter.js"
       ],
       "css": [
         "src/content.css"

@@ -4,16 +4,25 @@ Browser extension (Chrome and Firefox) to help the Lichess broadcast team.
 
 ## Features
 
-- **Reset round** — ⟳ icon (*Reload*, ``) in the *Broadcast manager* header,
+- **Reset round** — ⟳ icon (*Reload*, `\ue078`) in the *Broadcast manager* header,
   right next to the gear. Asks for confirmation using Lichess's own dialog
   (`lichess.dialog.confirm`) and does the same as the "Reset this round" button on the
   round edit page (`POST /broadcast/round/{id}/reset`). Only shown to users who have
   access to the Broadcast manager (contributors).
+- **Delete chapter** — 🗑 icon (*Trash*, `\ue04f`) on each chapter of the chapter list
+  (`div.study-list`), next to the chapter gear. The confirmation dialog highlights the
+  name of the chapter that will be deleted. Sends the same `deleteChapter` socket message
+  as the "Delete chapter" button of the chapter edit form. Only shown to contributors.
+- **Selected chapter highlight** — the active chapter in the list gets a stronger
+  background, a left accent bar and a bold name, so it is easy to spot.
 
 ## Technical notes
 
 - The content script runs in the *MAIN world* (the page's context) so it can use
   `window.lichess.dialog.*` and other Lichess APIs. Requires **Chrome 111+** and **Firefox 128+**.
+- `src/socket-hook.js` runs at `document_start` and wraps `WebSocket` to keep a reference
+  to the page's study socket (Lichess keeps it private), so features can send the same
+  socket messages as the Lichess UI, with the user's own permissions.
 - `chrome.i18n` is not available in that context: UI texts follow the language chosen on
   Lichess (`<html lang>`). `_locales/` only translates the extension's name/description.
 - Available icons: <https://lichess.org/assets/oops/font.html> (use `data-icon="\ueXXX"`).
@@ -34,7 +43,9 @@ Browser extension (Chrome and Firefox) to help the Lichess broadcast team.
 
 ```
 manifest.json          Manifest V3 (shared by Chrome and Firefox)
-src/content.js         Injects the button into the Broadcast manager (MAIN world)
+src/socket-hook.js     Captures the study WebSocket (document_start)
+src/common.js          Shared helpers: i18n, icons, Lichess dialogs, DOM watcher
+src/features/          One file per feature (reset-round, delete-chapter)
 src/content.css        Styles
 _locales/              Translated name/description (en, pt_PT, pt_BR)
 ```

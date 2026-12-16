@@ -34,3 +34,41 @@
 @keyframes lbt-spin {
   to { transform: rotate(360deg); }
 }
+
+/* ---- Delete chapter button (study list) --------------------------------- */
+/* Base look comes from Lichess's `.act` class (same as the chapter gear).   */
+
+/* Keep [title, result] [trash] [gear] order even when Lichess re-renders. */
+.study__chapters .study-list > button > .lbt-delete-chapter {
+  order: 1;
+  margin-inline-end: 0;
+}
+.study__chapters .study-list > button > .act:not(.lbt-delete-chapter) {
+  order: 2;
+}
+.study__chapters .study-list > button > .lbt-delete-chapter:hover,
+.study__chapters .study-list > button > .lbt-delete-chapter:focus-visible {
+  background: var(--c-bad, #dc322f);
+  color: #fff;
+}
+
+/* Chapter name inside the confirmation dialog. */
+.dialog-content .lbt-chapter-name {
+  color: var(--c-bad, #dc322f);
+  font-weight: bold;
+  overflow-wrap: anywhere;
+}
+
+/* ---- Selected chapter: much easier to spot ------------------------------ */
+.study__chapters .study-list > button.active {
+  background: color-mix(in oklab, var(--c-primary, #3692e7) 30%, transparent);
+  box-shadow: inset 4px 0 0 var(--c-primary, #3692e7);
+  color: var(--c-font-clear, inherit);
+}
+.study__chapters .study-list > button.active > h3 {
+  font-weight: bold;
+}
+.study__chapters .study-list > button.active > span {
+  color: var(--c-primary, #3692e7);
+  opacity: 1;
+}
