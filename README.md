@@ -28,6 +28,9 @@ Browser extension (Chrome and Firefox) to help the Lichess broadcast team.
   While the game has no result yet (`<res>` shows `*`, or is missing) the button switches
   to the *LineGraph* icon (`\ue017`) and only runs steps 1–2 (clear, no analysis request).
   It switches back to the microscope as soon as a result appears.
+
+  **Shift+click** on a finished game also runs only steps 1–2 (clear, no analysis request).
+  While Shift is held, the icon of finished games switches to *LineGraph* to show this mode.
 - **Selected chapter highlight** — the active chapter in the list gets a stronger
   background, a left accent bar and a bold name, so it is easy to spot.
 

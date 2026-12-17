@@ -32,7 +32,7 @@
       deleteChapterWarning: 'This cannot be undone.',
       deleteChapterOk: 'Delete',
       socketError: 'Lichess socket not available (lichess.pubsub). Reload the page and try again.',
-      reanalyseTitle: 'Clear and re-analyse',
+      reanalyseTitle: 'Clear and re-analyse (Shift+click: clear only)',
       reanalyseConfirm: 'Re-analyse chapter {chapter}?',
       reanalyseSteps:
         '1. Delete all comments, glyphs and the current computer analysis\n2. Delete all variations (keeps the main line)\n3. Request a new computer analysis',
@@ -42,6 +42,9 @@
       clearSteps:
         '1. Delete all comments, glyphs and the current computer analysis\n2. Delete all variations (keeps the main line)\n\nNo analysis is requested: the game is still in progress.',
       clearOk: 'Clear',
+      clearShiftTitle: 'Clear annotations and variations (Shift: no analysis)',
+      clearShiftSteps:
+        '1. Delete all comments, glyphs and the current computer analysis\n2. Delete all variations (keeps the main line)\n\nNo analysis is requested (Shift+click).',
     },
     pt: {
       ok: 'OK',
@@ -55,7 +58,7 @@
       deleteChapterWarning: 'Esta ação não pode ser desfeita.',
       deleteChapterOk: 'Apagar',
       socketError: 'O socket do Lichess não está disponível (lichess.pubsub). Recarregue a página e tente novamente.',
-      reanalyseTitle: 'Limpar e voltar a analisar',
+      reanalyseTitle: 'Limpar e voltar a analisar (Shift+clique: só limpar)',
       reanalyseConfirm: 'Voltar a analisar o capítulo {chapter}?',
       reanalyseSteps:
         '1. Apagar todos os comentários, símbolos e a análise de computador atual\n2. Apagar todas as variantes (mantém a linha principal)\n3. Pedir uma nova análise de computador',
@@ -65,6 +68,9 @@
       clearSteps:
         '1. Apagar todos os comentários, símbolos e a análise de computador atual\n2. Apagar todas as variantes (mantém a linha principal)\n\nNão é pedida análise: o jogo ainda está a decorrer.',
       clearOk: 'Limpar',
+      clearShiftTitle: 'Limpar anotações e variantes (Shift: sem análise)',
+      clearShiftSteps:
+        '1. Apagar todos os comentários, símbolos e a análise de computador atual\n2. Apagar todas as variantes (mantém a linha principal)\n\nNão é pedida análise (Shift+clique).',
     },
   };
   const lang = (document.documentElement.lang || 'en').slice(0, 2).toLowerCase();
@@ -185,7 +191,7 @@
   lbt.eachChapterButton = (className, fn) =>
     $(`${CHAPTER_ROWS} > .${className}`).each((_, btn) => fn($(btn), $(btn).parent()));
 
-  /** Icon button styled like Lichess's chapter gear (.act). */
+  /** Icon button styled like Lichess's chapter gear (.act). `onClick($btn, event)` */
   lbt.chapterActButton = (className, icon, title, onClick) => {
     const $btn = $('<button type="button">')
       .addClass(`act ${className}`)
@@ -195,7 +201,7 @@
       e.preventDefault();
       e.stopPropagation();
       $btn[0].blur();
-      onClick($btn);
+      onClick($btn, e);
     });
     return $btn;
   };
