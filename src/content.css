@@ -1,7 +1,7 @@
 /* Lichess Broadcaster Tools */
 
 /* Icon button in the Broadcast manager header, styled like the gear link. */
-.relay-admin .lbt-reset-round {
+.relay-admin :is(.lbt-reset-round, .lbt-analyse-round) {
   background: none;
   border: none;
   padding: 0 .4em;
@@ -15,7 +15,17 @@
   cursor: pointer;
   transition: color 150ms, opacity 150ms;
 }
-.relay-admin .lbt-reset-round::before {
+.relay-admin .lbt-analyse-round + .lbt-reset-round {
+  margin-left: 0;
+}
+.relay-admin .lbt-analyse-round:is(:hover, :focus-visible) {
+  opacity: 1;
+  color: var(--c-primary, #3692e7);
+}
+.relay-admin .lbt-analyse-round:disabled {
+  cursor: wait;
+}
+.relay-admin :is(.lbt-reset-round, .lbt-analyse-round)::before {
   font-family: lichess;
   content: attr(data-icon);
 }

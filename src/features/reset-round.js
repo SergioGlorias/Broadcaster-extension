@@ -8,7 +8,6 @@
   const { $, t, icons } = lbt;
 
   const CLASS = 'lbt-reset-round';
-  const ROUND_ID_RE = /\/broadcast\/round\/(\w{8})\/edit/;
 
   /**
    * Submits a regular POST form, exactly like "Reset this round" on the round
@@ -43,8 +42,7 @@
     if (!$panel.length) return;
 
     // The round id comes from the gear (edit) link of the Broadcast manager.
-    const $gear = $panel.find('h2 a[href*="/broadcast/round/"][href$="/edit"]').first();
-    const roundId = $gear.attr('href')?.match(ROUND_ID_RE)?.[1];
+    const roundId = lbt.roundId();
     if (!roundId) return;
 
     const $existing = $panel.find(`.${CLASS}`);
@@ -55,6 +53,6 @@
     }
 
     // Right before the gear, so both sit together on the right.
-    $gear.before(createButton(roundId));
+    lbt.roundGear().before(createButton(roundId));
   });
 })();

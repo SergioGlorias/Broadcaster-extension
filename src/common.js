@@ -24,6 +24,11 @@
       ok: 'OK',
       cancel: 'Cancel',
       resetTitle: 'Reset round',
+      analyseRoundTitle: 'Analyse finished games without computer analysis',
+      analyseRoundConfirm: 'Request computer analysis for all finished games in this round?\nGames with pending or completed analysis will be skipped.',
+      analyseRoundOk: 'Analyse',
+      analyseRoundDone: 'Analysis requests sent',
+      analyseRoundError: 'Check incomplete. Try again later.',
       resetConfirm:
         'Reset this round?\nAll games will be deleted and the sync will start again from the source.',
       resetOk: 'Reset',
@@ -50,6 +55,11 @@
       ok: 'OK',
       cancel: 'Cancelar',
       resetTitle: 'Reiniciar ronda',
+      analyseRoundTitle: 'Analisar partidas terminadas sem análise de computador',
+      analyseRoundConfirm: 'Pedir análise de computador para todas as partidas terminadas desta ronda?\nAs partidas com análise pendente ou concluída serão ignoradas.',
+      analyseRoundOk: 'Analisar',
+      analyseRoundDone: 'Pedidos de análise enviados',
+      analyseRoundError: 'Verificação incompleta. Tente novamente mais tarde.',
       resetConfirm:
         'Reiniciar esta ronda?\nTodos os jogos serão apagados e a sincronização recomeça a partir da fonte.',
       resetOk: 'Reiniciar',
@@ -158,6 +168,10 @@
     if (extra) $msg.append($('<div class="lbt-dialog-extra">').text(extra));
     return $msg;
   };
+
+  lbt.roundGear = () => $('.relay-admin h2 a[href*="/broadcast/round/"][href$="/edit"]').first();
+  lbt.roundId = ($gear = lbt.roundGear()) =>
+    $gear.attr('href')?.match(/\/broadcast\/round\/(\w{8})\/edit$/)?.[1];
 
   // ---- Study chapter list ---------------------------------------------------
 
