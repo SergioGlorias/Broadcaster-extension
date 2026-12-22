@@ -15,9 +15,11 @@
       cache: 'no-store',
       signal: AbortSignal.timeout(15000),
     });
+    // A chapter may have been deleted since the round was loaded.
+    if (chapterId && [404, 410].includes(response.status)) return null;
     if (!response.ok) throw new Error('HTTP ' + response.status);
     const { study } = await response.json();
-    if (study.id !== roundId || (chapterId && study.chapter.id !== chapterId))
+    if (study.id !== roundId || (chapterId && study.chapter?.id !== chapterId))
       throw new Error('Unexpected study or chapter');
     return study;
   }
@@ -28,6 +30,7 @@
     const buttons = () => $('.' + CLASS);
     buttons().prop('disabled', true);
     let sent = 0;
+    let failed = 0;
     let error = '';
     try {
       const ok = await lbt.confirm(t('analyseRoundConfirm'), t('analyseRoundOk'), t('cancel'));
@@ -39,11 +42,15 @@
       for (const [index, { id }] of finished.entries()) {
         if (roundId !== lbt.roundId()) return;
         buttons().text(` ${index + 1}/${finished.length}`);
-        if (!/^\w{8}$/.test(id)) throw new Error('Invalid chapter ID');
-        const { chapter } = await loadStudy(roundId, id);
+        const study = typeof id === 'string' && /^\w{8}$/.test(id) ? await loadStudy(roundId, id) : null;
         if (roundId !== lbt.roundId()) return;
+        const chapter = study?.chapter;
+        if (!Array.isArray(chapter?.tags)) {
+          failed++;
+          continue;
+        }
         // A pending evaluation also has serverEval. Recheck the live PGN result.
-        const result = chapter.tags.find(([name]) => name.toLowerCase() === 'result')?.[1];
+        const result = chapter.tags.find(tag => /^result$/i.test(tag?.[0]))?.[1];
         if (!result || result === '*' || chapter.serverEval) continue;
         if (!lbt.sendToStudy('requestAnalysis', id)) {
           error = t('socketError');
@@ -58,26 +65,18 @@
       running = false;
       buttons().text('').prop('disabled', false);
     }
-    if (roundId === lbt.roundId())
-      await lbt.alert(t('analyseRoundDone') + ': ' + sent + (error ? '\n' + error : ''));
+    if (roundId !== lbt.roundId()) return;
+    const summary = [t('analyseRoundDone') + ': ' + sent];
+    if (failed) summary.push(t('analyseRoundFailed') + ': ' + failed);
+    if (error) summary.push(error);
+    await lbt.alert(summary.join('\n'));
   }
 
-  lbt.onDomChange(() => {
-    const $gear = lbt.roundGear();
-    const roundId = lbt.roundId($gear);
-    if (!roundId || $gear.parent().children('.' + CLASS).length) return;
-    const title = t('analyseRoundTitle');
-    const $button = $('<button type="button">')
-      .addClass(CLASS)
-      .attr({ 'data-icon': lbt.icons.microscope, title, 'aria-label': title })
-      .prop('disabled', running)
-      .on('click', e => {
-        e.preventDefault();
-        e.stopPropagation();
-        const current = lbt.roundId();
-        if (current) analyse(current);
-      });
-    const $reset = $gear.parent().children('.lbt-reset-round');
-    ($reset.length ? $reset : $gear).before($button);
+  lbt.addManagerButton({
+    className: CLASS,
+    icon: lbt.icons.microscope,
+    title: t('analyseRoundTitle'),
+    disabled: () => running,
+    onClick: analyse,
   });
 })();

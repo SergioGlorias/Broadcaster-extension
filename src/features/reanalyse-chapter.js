@@ -117,7 +117,7 @@
 
   // Keep every button in sync with its chapter's result ("*" -> "1-0", ...).
   const refreshAll = () => lbt.eachChapterButton(CLASS, refreshState);
-  lbt.onDomChange(refreshAll);
+  lbt.onDomChange('.study__chapters', refreshAll);
 
   // Follow the Shift key to swap icons live.
   const setShift = (down) => {

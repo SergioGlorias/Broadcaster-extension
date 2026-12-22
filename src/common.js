@@ -28,6 +28,7 @@
       analyseRoundConfirm: 'Request computer analysis for all finished games in this round?\nGames with pending or completed analysis will be skipped.',
       analyseRoundOk: 'Analyse',
       analyseRoundDone: 'Analysis requests sent',
+      analyseRoundFailed: 'Games that could not be checked',
       analyseRoundError: 'Check incomplete. Try again later.',
       resetConfirm:
         'Reset this round?\nAll games will be deleted and the sync will start again from the source.',
@@ -59,6 +60,7 @@
       analyseRoundConfirm: 'Pedir análise de computador para todas as partidas terminadas desta ronda?\nAs partidas com análise pendente ou concluída serão ignoradas.',
       analyseRoundOk: 'Analisar',
       analyseRoundDone: 'Pedidos de análise enviados',
+      analyseRoundFailed: 'Partidas que não foi possível verificar',
       analyseRoundError: 'Verificação incompleta. Tente novamente mais tarde.',
       resetConfirm:
         'Reiniciar esta ronda?\nTodos os jogos serão apagados e a sincronização recomeça a partir da fonte.',
@@ -173,6 +175,27 @@
   lbt.roundId = ($gear = lbt.roundGear()) =>
     $gear.attr('href')?.match(/\/broadcast\/round\/(\w{8})\/edit$/)?.[1];
 
+  lbt.addManagerButton = ({ className, icon, title, onClick, disabled = () => false }) =>
+    lbt.onDomChange('.relay-admin', () => {
+      const $gear = lbt.roundGear();
+      if (!lbt.roundId($gear)) return;
+      const $header = $gear.parent();
+      if ($header.children('.' + className).length) return;
+      const $btn = $('<button type="button">')
+        .addClass('lbt-manager ' + className)
+        .attr({ 'data-icon': icon, title, 'aria-label': title })
+        .prop('disabled', disabled())
+        .on('click', e => {
+          e.preventDefault();
+          e.stopPropagation();
+          const id = lbt.roundId();
+          if (id && !$btn.prop('disabled')) onClick(id, $btn);
+        });
+      // Keep reset closest to the gear, even if only one button was removed.
+      const $reset = $header.children('.lbt-reset-round');
+      ($reset.length ? $reset : $gear).before($btn);
+    });
+
   // ---- Study chapter list ---------------------------------------------------
 
   const CHAPTER_ROWS = '.study__chapters .study-list > button[data-id]';
@@ -192,7 +215,7 @@
    * edit, i.e. rows that have Lichess's gear (.act) button.
    */
   lbt.addChapterButton = (className, create) =>
-    lbt.onDomChange(() => {
+    lbt.onDomChange('.study__chapters', () => {
       $(CHAPTER_ROWS).each((_, row) => {
         const $row = $(row);
         if ($row.children(`.${className}`).length) return;
@@ -222,25 +245,43 @@
 
   // ---- DOM watching -----------------------------------------------------------
   // Lichess re-renders with snabbdom, so features re-inject on DOM changes.
-  const injectors = [];
-  let scheduled = false;
-  const run = () => {
-    scheduled = false;
-    for (const fn of injectors) {
+  const watchers = new Map();
+  const pending = new Set();
+  lbt.onDomChange = (selector, fn) => {
+    if (!watchers.has(selector)) watchers.set(selector, []);
+    watchers.get(selector).push(fn);
+    fn();
+  };
+
+  function run() {
+    for (const fn of pending) {
       try {
         fn();
       } catch (e) {
         console.error('[Lichess Broadcaster Tools]', e);
       }
     }
-  };
-  lbt.onDomChange = (fn) => {
-    injectors.push(fn);
-    fn();
-  };
-  new MutationObserver(() => {
-    if (scheduled) return;
-    scheduled = true;
-    requestAnimationFrame(run);
+    pending.clear();
+  }
+
+  // The panels themselves can be replaced. Match both edits inside a panel
+  // and a newly inserted subtree containing one.
+  function affects(record, selector) {
+    const target = record.target;
+    const element = target.nodeType === 1 ? target : target.parentElement;
+    if (element?.closest('.lbt-manager')) return false;
+    if (element?.closest(selector)) return true;
+    return Array.from(record.addedNodes).some(node =>
+      node.nodeType === 1 && (node.matches(selector) || node.querySelector(selector)),
+    );
+  }
+
+  new MutationObserver(records => {
+    const scheduled = pending.size > 0;
+    for (const [selector, callbacks] of watchers) {
+      if (!records.some(record => affects(record, selector))) continue;
+      for (const fn of callbacks) pending.add(fn);
+    }
+    if (!scheduled && pending.size) requestAnimationFrame(run);
   }).observe(document.body, { childList: true, subtree: true, characterData: true });
 })();

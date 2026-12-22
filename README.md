@@ -4,7 +4,7 @@ Browser extension (Chrome and Firefox) to help the Lichess broadcast team.
 
 ## Features
 
-- **Analyse finished games** — the microscope in the Broadcast manager asks for confirmation before checking all finished games in the round, including hidden chapters. It skips pending and completed computer analyses, preserves annotations and variations, and reports the number of requests sent. The server decides which requests to accept.
+- **Analyse finished games** — the microscope in the Broadcast manager asks for confirmation before checking all finished games in the round, including hidden chapters. It skips pending and completed computer analyses, preserves annotations and variations, and reports the number of requests sent. If a chapter disappears (404/410), the check continues and reports skipped checks. Network errors, rate limits and unexpected study or chapter IDs stop the batch. The server decides which requests to accept.
 
 - **Reset round** — ⟳ icon (*Reload*, `\ue078`) in the *Broadcast manager* header,
   right next to the gear. Asks for confirmation using Lichess's own dialog
