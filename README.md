@@ -13,6 +13,12 @@ Round actions appear in a separate row below the Broadcast manager title and gea
   uses the public games list, counting pinned boards once. If neither list provides
   results, it checks round previews once a minute while the browser tab is visible.
 
+- **Time since last move** — click **Ongoing** to take a snapshot of unfinished games,
+  sorted by longest wait first. Click a game to open it. Click **Ongoing** again to
+  refresh. Each snapshot uses one queued round preview request. Missing timestamps
+  appear last. The elapsed time can include normal thinking time. Lila tracks orphan
+  boards separately by matching chapters against games received from the source.
+
 - **Check for incomplete analyses** — the magnifying glass scans finished games on demand.
   It never requests analysis or changes annotations. The inline report links to games
   with missing, possibly incomplete or unverifiable analyses. A count of 72/80 means

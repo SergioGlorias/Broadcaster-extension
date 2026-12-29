@@ -39,7 +39,7 @@ function setup(onLoad = () => {}, confirmed = true, status = 200, headers, decor
   const delays = [];
   const context = {
     window: { __lbt: lbt }, fetch, AbortSignal,
-    Date: { now: () => now, parse: Date.parse },
+    Date: class extends Date { static now() { return now; } },
     setTimeout(resolve, ms) { delays.push(ms); now += ms; resolve(); },
   };
   for (const file of ['study-requests', 'features/analyse-round'])
@@ -134,4 +134,25 @@ test('429 preserves scan results and stops reads', async () => {
   assert.equal(reports[0].items[0].id, 'chapter0');
   assert.deepEqual(loaded, ['chapter0', 'chapter2']);
   assert.deepEqual(sent, []);
+});
+
+test('ongoing snapshot uses one preview, keeps board numbers and sorts unknown times last', async () => {
+  const { lbt, reports, sent, check } = setup();
+  let requests = 0;
+  lbt.loadStudy = async (id, chapterId) => {
+    requests++;
+    assert.equal(chapterId, undefined);
+    const chapters = [30, 500, undefined, 900].map((thinkTime, i) => ({
+      id: 'chapter' + i, status: i === 1 ? '1-0' : '*', lastMove: 'e2e4', thinkTime,
+    }));
+    return { chapters };
+  };
+  await Promise.all([lbt.showOngoing(), lbt.showOngoing(), check()]);
+  assert.equal(requests, 1);
+  assert.deepEqual(Array.from(reports[0].items, item => item.label), ['#4 chapter3', '#1 chapter0', '#3 chapter2']);
+  assert.deepEqual(Array.from(reports[0].items, item => item.reason), ['15 min 0 s', '0 min 30 s', 'noMoveTime']);
+  assert.deepEqual(sent, []);
+  lbt.loadStudy = async () => ({ chapters: [{ id: 'chapter0', name: 'Chapter 1' }] });
+  await lbt.showOngoing();
+  assert.deepEqual(reports[1].lines, ['noOngoing']);
 });

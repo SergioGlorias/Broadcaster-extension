@@ -58,7 +58,13 @@
     let $summary = $header.siblings('.lbt-round-summary');
     if (!$summary.length) {
       $summary = $('<div class="lbt-manager lbt-round-summary" role="status">');
-      for (const label of labels) $summary.append($('<span>').text(' ' + label).prepend($('<strong>').text('–')));
+      labels.forEach((label, index) => {
+        const $item = index === 2
+          ? $('<button type="button" class="lbt-ongoing">').attr('title', t('ongoingTitle'))
+              .on('click', () => lbt.showOngoing())
+          : $('<span>');
+        $summary.append($item.text(' ' + label).prepend($('<strong>').text('–')));
+      });
       $header.after($summary);
     }
 

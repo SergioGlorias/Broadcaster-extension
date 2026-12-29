@@ -6,6 +6,48 @@
   const { $, t } = lbt;
   let running = false;
 
+  function setRunning(value) {
+    running = value;
+    $('.lbt-analyse-round, .lbt-check-round, .lbt-ongoing').prop('disabled', value);
+  }
+
+  // thinkTime measures time since the last move, not missed source syncs.
+  lbt.showOngoing = async () => {
+    const id = lbt.roundId();
+    if (!id || running) return;
+    if (lbt.retrySeconds()) return lbt.roundReport(id, [], [], true);
+    setRunning(true);
+    try {
+      lbt.roundProgress(id, t('checking'), 0, 0);
+      const study = await lbt.loadStudy(id);
+      if (!study || id !== lbt.roundId()) return;
+      const chapters = study.chapters;
+      const empty = chapters.length === 1 && chapters[0].name === 'Chapter 1';
+      const games = empty ? [] : chapters
+        .map((c, i) => ({ ...c, board: i + 1 }))
+        .filter(c => (!c.status || c.status === '*') && /^\w{8}$/.test(c.id));
+      for (const game of games) {
+        if (!game.lastMove || !Number.isFinite(game.thinkTime) || game.thinkTime < 0) game.thinkTime = -1;
+      }
+      games.sort((a, b) => b.thinkTime - a.thinkTime);
+      const items = games.map(({ id, board, name, thinkTime }) => ({
+        id,
+        label: '#' + board + ' ' + (name || id),
+        reason: thinkTime < 0 ? t('noMoveTime') :
+          Math.floor(thinkTime / 60) + ' min ' + Math.floor(thinkTime % 60) + ' s',
+      }));
+      const time = new Date().toLocaleTimeString();
+      const lines = items.length ? [t('moveAge') + ' · ' + time, t('moveAgeHint')] : [t('noOngoing')];
+      lbt.roundReport(id, lines, items, false);
+    } catch (error) {
+      if (id !== lbt.roundId()) return;
+      const limited = lbt.retrySeconds() > 0;
+      lbt.roundReport(id, limited ? [] : [t('analyseRoundError')], [], limited);
+    } finally {
+      setRunning(false);
+    }
+  };
+
   // Two characters per half-move in the recorded path. The first tree part
   // is the initial position, including when a game starts from a custom FEN.
   function coverage(serverEval, tree) {
@@ -25,9 +67,7 @@
   async function analyse(roundId, checkOnly) {
     if (running || roundId !== lbt.roundId()) return;
     if (lbt.retrySeconds()) return lbt.roundReport(roundId, [], [], true);
-    running = true;
-    const buttons = () => $('.lbt-analyse-round, .lbt-check-round');
-    buttons().prop('disabled', true);
+    setRunning(true);
     const totals = { short: 0, matched: 0, pending: 0, missing: 0, unknown: 0 };
     const items = [];
     let sent = 0, failed = 0, skipped = 0, processed = 0, total = 0;
@@ -78,8 +118,7 @@
         error = t('analyseRoundError');
       }
     } finally {
-      running = false;
-      buttons().prop('disabled', false);
+      setRunning(false);
     }
     if (roundId !== lbt.roundId()) return;
     const lines = checkOnly

@@ -109,7 +109,18 @@
   margin-inline-end: .1em;
   font-variant-numeric: tabular-nums;
 }
-.relay-admin .lbt-round-summary span:last-child strong {
+.relay-admin .lbt-ongoing {
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.relay-admin .lbt-ongoing:disabled {
+  cursor: wait;
+}
+.relay-admin .lbt-ongoing strong,
+.relay-admin .lbt-ongoing:is(:hover, :focus-visible) {
   color: var(--c-primary, #3692e7);
 }
 
