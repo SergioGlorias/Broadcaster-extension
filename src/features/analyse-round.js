@@ -36,7 +36,7 @@
         reason: thinkTime < 0 ? t('noMoveTime') :
           Math.floor(thinkTime / 60) + ' min ' + Math.floor(thinkTime % 60) + ' s',
       }));
-      const time = new Date().toLocaleTimeString();
+      const time = new Date(study.fetchedAt ?? Date.now()).toLocaleTimeString();
       const lines = items.length ? [t('moveAge') + ' · ' + time, t('moveAgeHint')] : [t('noOngoing')];
       lbt.roundReport(id, lines, items, false);
     } catch (error) {
@@ -64,7 +64,23 @@
     return requested < current ? 'short' : 'matched';
   }
 
-  async function analyse(roundId, checkOnly) {
+  function liveResult(chapter) {
+    return chapter.tags.find(tag => /^result$/i.test(tag?.[0]))?.[1];
+  }
+
+  function assess(study) {
+    const { chapter, treeParts } = study;
+    if (!Array.isArray(chapter?.tags)) return null;
+    const result = liveResult(chapter);
+    if (!result || result === '*') return { state: 'reopened' };
+    const state = coverage(chapter.serverEval, treeParts);
+    let reason = t('coverage_' + state);
+    if (state === 'short' || state === 'unknownLonger')
+      reason += ' · ' + chapter.serverEval.path.length / 2 + '/' + (treeParts.length - 1) + ' ' + t('plies');
+    return { state, reason, name: chapter.name };
+  }
+
+  async function analyse(roundId, checkOnly, force = false) {
     if (running || roundId !== lbt.roundId()) return;
     if (lbt.retrySeconds()) return lbt.roundReport(roundId, [], [], true);
     setRunning(true);
@@ -77,35 +93,36 @@
       if (!checkOnly && !await lbt.confirm(t('analyseRoundConfirm'), t('analyseRoundOk'), t('cancel'))) return;
       if (roundId !== lbt.roundId()) return;
       lbt.roundProgress(roundId, label, 0, 0);
-      const previews = await lbt.loadStudy(roundId);
+      const previews = await lbt.loadStudy(roundId, undefined, true);
       if (!previews || roundId !== lbt.roundId()) return;
       const finished = previews.chapters.map((c, i) => ({ ...c, board: i + 1 }))
         .filter(c => c.status && c.status !== '*');
       total = finished.length;
-      for (const { id, board, name } of finished) {
+      for (const [index, game] of finished.entries()) {
+        const { id, board, name } = game;
         if (roundId !== lbt.roundId()) return;
+        processed = index;
         lbt.roundProgress(roundId, label, processed, total);
-        const study = typeof id === 'string' && /^\w{8}$/.test(id) ? await lbt.loadStudy(roundId, id) : null;
-        if (roundId !== lbt.roundId()) return;
-        processed++;
-        const chapter = study?.chapter;
-        if (!Array.isArray(chapter?.tags)) {
+        if (typeof id !== 'string' || !/^\w{8}$/.test(id)) {
           failed++;
           continue;
         }
-        const result = chapter.tags.find(tag => /^result$/i.test(tag?.[0]))?.[1];
-        if (!result || result === '*') continue;
+        // A write always requires a fresh read. Its assessment can still
+        // serve a subsequent read-only scan of the same position.
+        const assessment = await lbt.readAssessment(roundId, game, assess, !checkOnly || force);
+        if (roundId !== lbt.roundId()) return;
+        if (assessment?.state === 'reopened') continue;
+        if (!assessment) {
+          failed++;
+          continue;
+        }
+        const { state, reason } = assessment;
         if (checkOnly) {
-          const state = coverage(chapter.serverEval, study.treeParts);
           const unknown = state.startsWith('unknown');
           totals[unknown ? 'unknown' : state]++;
-          if (unknown || state === 'short' || state === 'missing') {
-            let reason = t('coverage_' + state);
-            if (state === 'short' || state === 'unknownLonger')
-              reason += ' · ' + chapter.serverEval.path.length / 2 + '/' + (study.treeParts.length - 1) + ' ' + t('plies');
-            items.push({ id, label: '#' + board + ' ' + (chapter.name || name || id), reason });
-          }
-        } else if (chapter.serverEval) skipped++;
+          if (unknown || state === 'short' || state === 'missing')
+            items.push({ id, label: '#' + board + ' ' + (assessment.name || name || id), reason });
+        } else if (state !== 'missing') skipped++;
         else if (lbt.sendToStudy('requestAnalysis', id)) sent++;
         else {
           error = t('socketError');
@@ -137,7 +154,7 @@
       icon: checkOnly ? lbt.icons.search : lbt.icons.microscope,
       title: t(checkOnly ? 'checkRoundTitle' : 'analyseRoundTitle'),
       disabled: () => running,
-      onClick: id => analyse(id, checkOnly),
+      onClick: (id, _, event) => analyse(id, checkOnly, event?.shiftKey),
     });
   }
 })();

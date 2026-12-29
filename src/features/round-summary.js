@@ -8,25 +8,85 @@
   const labels = t('roundSummary').split(' · ');
   let round, nextCheck = 0, cached;
 
-  function counts(results, firstName) {
-    // Match Lichess's StudyChapters.looksNew() for an empty round.
-    if (results.length === 1 && firstName === 'Chapter 1') return [0, 0, 0];
-    const finished = results.filter(result => result && result !== '*').length;
-    return [results.length, finished, results.length - finished];
+  // Chapter rows have an exact score. The public view only tells us
+  // whether the game has finished. Keep the two representations comparable.
+  let boards, source;
+  const finished = result => typeof result === 'boolean' ? result : !!result && result !== '*';
+
+  function publicState(game) {
+    if (game.querySelector('.relay-game__player > :is(good, bad, status)')) return true;
+    if (game.querySelector('.relay-game__player > span:not(.mini-game__user)')) return false;
+    return undefined;
   }
 
-  // Pinned games and ordinary games share one list. Each link represents
-  // one board, even when both players have a score.
-  function publicCounts(id) {
+  function resultChanged(id, previous, result) {
+    if (finished(previous) !== finished(result) ||
+        (typeof previous === 'string' && typeof result === 'string' && previous !== result))
+      lbt.events.emit('chapter.result', { roundId: round, id, previous, result });
+  }
+
+  // Compare by chapter ID, not position. Reordering or redrawing a list
+  // should not look like deletion followed by creation.
+  function reconcile(next) {
+    if (boards) {
+      for (const id of boards.keys())
+        if (!next.has(id)) lbt.events.emit('chapter.remove', { roundId: round, id });
+      for (const [id, result] of next) {
+        if (!boards.has(id)) lbt.events.emit('chapter.add', { roundId: round, id, result });
+        else resultChanged(id, boards.get(id), result);
+      }
+    }
+    boards = next;
+    let done = 0;
+    for (const result of boards.values()) if (finished(result)) done++;
+    cached = [boards.size, done, boards.size - done];
+  }
+
+  function updateRows(changes) {
+    if (!source || !changes) return false;
+    for (const [row, result] of changes) {
+      const chapter = row.hasAttribute('data-id');
+      if (chapter !== (source === 'chapters')) continue;
+      const id = chapter ? row.dataset.id : row.getAttribute('href')?.split('/').pop();
+      if (chapter && boards.size <= 1) {
+        // The lone Chapter 1 placeholder can become a real game in place.
+        const placeholder = $(row).children('h3').text().trim() === 'Chapter 1';
+        reconcile(placeholder ? new Map() : new Map([[id, result]]));
+        continue;
+      }
+      if (!boards.has(id)) continue;
+      const current = chapter ? result : publicState(row);
+      if (current === undefined) return false;
+      const previous = boards.get(id);
+      const delta = Number(finished(current)) - Number(finished(previous));
+      cached[1] += delta;
+      cached[2] -= delta;
+      boards.set(id, current);
+      resultChanged(id, previous, current);
+    }
+    return true;
+  }
+
+  function rebuild(id) {
+    source = undefined;
+    const next = new Map();
+    const rows = $('.study__chapters .study-list').first().children('button[data-id]');
+    if (rows.length) {
+      if (rows.length !== 1 || rows.children('h3').text().trim() !== 'Chapter 1')
+        rows.each((_, row) => { next.set(row.dataset.id, lbt.chapterResult($(row))); });
+      source = 'chapters';
+      reconcile(next);
+      return;
+    }
     const games = document.querySelectorAll('.relay-games > a.relay-game[href*="/' + id + '/"]');
     if (!games.length) return;
-    let finished = 0;
     for (const game of games) {
-      if (game.querySelector('.relay-game__player > :is(good, bad, status)')) finished++;
-      // With results hidden, Lichess omits both scores and clock wrappers.
-      else if (!game.querySelector('.relay-game__player > span:not(.mini-game__user)')) return;
+      const state = publicState(game);
+      if (state === undefined) return;
+      next.set(game.getAttribute('href').split('/').pop(), state);
     }
-    return [games.length, finished, games.length - finished];
+    source = 'public';
+    reconcile(next);
   }
 
   // Fetch previews only when neither list provides reliable counts.
@@ -35,7 +95,9 @@
       const study = await lbt.loadStudy(id);
       if (!study) return;
       if (id !== lbt.roundId() || check !== nextCheck) return;
-      cached = counts(study.chapters.map(c => c.status), study.chapters[0]?.name);
+      const { chapters } = study;
+      const empty = chapters.length === 1 && chapters[0].name === 'Chapter 1';
+      reconcile(new Map(empty ? [] : chapters.map(c => [c.id, c.status || ''])));
       refresh();
     } catch (error) {
       if (id !== lbt.roundId() || check !== nextCheck) return;
@@ -45,11 +107,14 @@
     }
   }
 
-  function refresh() {
+  function refresh(changes) {
+    if (document.hidden) return;
     const $gear = lbt.roundGear();
     const id = lbt.roundId($gear);
     if (!id) return;
     if (round !== id) {
+      source = undefined;
+      boards = undefined;
       round = id;
       nextCheck = 0;
       cached = undefined;
@@ -68,18 +133,9 @@
       $header.after($summary);
     }
 
-    const $list = $('.study__chapters .study-list').first();
-    const $rows = $list.children('button[data-id]');
-    const publicSummary = !$rows.length && publicCounts(id);
-    if (publicSummary) {
-      cached = publicSummary;
-      nextCheck = 0;
-    } else if ($rows.length) {
-      const results = [];
-      $rows.each((_, row) => results.push(lbt.chapterResult($(row))));
-      cached = counts(results, $rows.length === 1 ? $rows.children('h3').text().trim() : undefined);
-      nextCheck = 0;
-    } else if (!document.hidden && Date.now() >= nextCheck) {
+    if (!updateRows(changes)) rebuild(id);
+    if (source) nextCheck = 0;
+    else if (!document.hidden && Date.now() >= nextCheck) {
       nextCheck = Date.now() + 60000;
       const seconds = lbt.retrySeconds();
       if (seconds) nextCheck = Date.now() + seconds * 1000;
@@ -91,9 +147,14 @@
     });
   }
 
-  lbt.onDomChange('.relay-admin, .study__side, .study__chapters, .relay-games', refresh);
-  document.addEventListener('visibilitychange', refresh);
-  setInterval(() => {
-    if (!document.hidden && nextCheck && Date.now() >= nextCheck) refresh();
-  }, 10000);
+  lbt.onRender('boards.render', refresh);
+  let timer;
+  function schedule(visible) {
+    clearInterval(timer);
+    if (visible) timer = setInterval(() => {
+      if (nextCheck && Date.now() >= nextCheck) refresh();
+    }, 10000);
+  }
+  lbt.events.on('page.visibility', schedule);
+  schedule(!document.hidden);
 })();

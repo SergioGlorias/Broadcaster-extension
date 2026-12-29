@@ -5,7 +5,7 @@ const { runInNewContext } = require('node:vm');
 
 function setup(onLoad = () => {}, confirmed = true, status = 200, headers, decorate = () => undefined) {
   const sent = [], alerts = [], loaded = [];
-  let round = 'round001', click, check;
+  let round = 'round001', click, check, previews = 0;
   const reports = [], progress = [];
   const button = {
     prop() { return this; }, text() { return this; },
@@ -24,8 +24,10 @@ function setup(onLoad = () => {}, confirmed = true, status = 200, headers, decor
   const chapters = ['1-0', '*', '0-1', '½-½', '1-0', undefined, '0-1']
     .map((status, i) => ({ id: 'chapter' + i, status }));
   async function fetch(url) {
-    if (url === '/study/round001?chapters=1')
+    if (url === '/study/' + round + '?chapters=1') {
+      previews++;
       return Response.json({ study: { id: round, chapters } });
+    }
     const id = url.split('/').pop();
     loaded.push(id);
     if (id === 'chapter2' && status !== 200) return new Response(null, { status, headers });
@@ -42,9 +44,13 @@ function setup(onLoad = () => {}, confirmed = true, status = 200, headers, decor
     Date: class extends Date { static now() { return now; } },
     setTimeout(resolve, ms) { delays.push(ms); now += ms; resolve(); },
   };
-  for (const file of ['study-requests', 'features/analyse-round'])
+  for (const file of ['events', 'study-requests', 'features/analyse-round'])
     runInNewContext(readFileSync('src/' + file + '.js', 'utf8'), context);
-  return { sent, alerts, reports, progress, loaded, delays, lbt, check: () => check(round), start: () => click(round) };
+  return { sent, alerts, reports, progress, loaded, delays, lbt, chapters,
+    requests: () => previews + loaded.length,
+    advance: ms => { now += ms; },
+    switchRound: id => { round = id; lbt.events.emit('round.change', { id }); },
+    check: (shiftKey = false) => check(round, null, { shiftKey }), start: () => click(round) };
 }
 
 test('skips ongoing, reopened, pending and analysed games and ignores overlapping clicks', async () => {
@@ -155,4 +161,105 @@ test('ongoing snapshot uses one preview, keeps board numbers and sorts unknown t
   lbt.loadStudy = async () => ({ chapters: [{ id: 'chapter0', name: 'Chapter 1' }] });
   await lbt.showOngoing();
   assert.deepEqual(reports[1].lines, ['noOngoing']);
+});
+
+function finishedRound(size) {
+  const ctx = setup(undefined, true, 200, {}, chapter => {
+    chapter.serverEval = { done: true, path: 'ab'.repeat(4) };
+    return { treeParts: Array.from({ length: 5 }, (_, ply) => ({ ply })) };
+  });
+  ctx.chapters.length = 0;
+  for (let i = 0; i < size; i++)
+    ctx.chapters.push({ id: 'game' + String(i).padStart(4, '0'), status: '1-0' });
+  return ctx;
+}
+
+test('80 boards: repeat scan uses one preview, then only changed boards and Shift refreshes all', async () => {
+  const { check, chapters, requests, loaded, reports, sent } = finishedRound(80);
+  await check();
+  assert.equal(requests(), 81);
+  await check();
+  assert.equal(requests(), 82);
+  assert.deepEqual(reports[1].lines, reports[0].lines);
+  chapters[20].fen = 'new position';
+  chapters[40].status = '0-1';
+  await check();
+  assert.equal(requests(), 85);
+  assert.deepEqual(loaded.slice(-2), ['game0020', 'game0040']);
+  await check(true);
+  assert.equal(requests(), 166);
+  assert.deepEqual(sent, []);
+});
+
+test('invalidations, expiry, reset and navigation discard saved checks', async () => {
+  const { check, lbt, loaded, advance, switchRound } = finishedRound(2);
+  await check();
+  lbt.events.emit('chapter.action', { id: 'game0000', action: 'clearAnnotations' });
+  await check();
+  assert.deepEqual(loaded, ['game0000', 'game0001', 'game0000']);
+  advance(300000);
+  await check();
+  assert.equal(loaded.length, 5);
+  lbt.events.emit('round.reset', { id: 'round001' });
+  await check();
+  assert.equal(loaded.length, 7);
+  switchRound('round002');
+  switchRound('round001');
+  await check();
+  assert.equal(loaded.length, 9);
+});
+
+test('summary and ongoing share previews for ten seconds, analysis always reads fresh data', async () => {
+  const { check, lbt, start, requests, advance } = finishedRound(2);
+  await Promise.all([lbt.loadStudy('round001'), lbt.showOngoing()]);
+  assert.equal(requests(), 1);
+  advance(10000);
+  await lbt.showOngoing();
+  assert.equal(requests(), 2);
+  await check();
+  await start();
+  assert.equal(requests(), 8);
+});
+
+test('temporary results expire sooner and reopened or unverifiable games are never cached', async () => {
+  const { check, loaded, advance } = setup();
+  await check();
+  loaded.length = 0;
+  await check();
+  assert.deepEqual(loaded, ['chapter2', 'chapter4']);
+  loaded.length = 0;
+  advance(30000);
+  await check();
+  assert.equal(loaded.length, 5);
+});
+
+test('invalidating an in-flight assessment prevents it from repopulating the cache', async () => {
+  const { lbt, chapters, loaded } = finishedRound(1);
+  const read = () => lbt.readAssessment('round001', chapters[0], () => ({ state: 'matched' }));
+  const pending = read();
+  lbt.invalidateChapter(chapters[0].id);
+  assert.equal(await pending, null);
+  assert.equal((await read()).state, 'matched');
+  assert.equal(loaded.length, 2);
+});
+
+test('batch reads seed the next scan but never replace a fresh check before a write', async () => {
+  const { start, check, requests, loaded } = finishedRound(80);
+  await start();
+  assert.equal(requests(), 81);
+  await check();
+  assert.equal(requests(), 82);
+  await start();
+  assert.equal(loaded.length, 160);
+});
+
+test('same-round preview requests share in-flight work until invalidated', async () => {
+  const { lbt, requests } = finishedRound(2);
+  const a = lbt.loadStudy('round001', undefined, true);
+  assert.equal(lbt.loadStudy('round001'), a);
+  lbt.invalidateChapter('game0000');
+  const b = lbt.loadStudy('round001');
+  assert.notEqual(a, b);
+  await Promise.all([a, b]);
+  assert.equal(requests(), 2);
 });

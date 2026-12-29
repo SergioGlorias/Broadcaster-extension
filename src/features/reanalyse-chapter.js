@@ -53,24 +53,13 @@
   };
 
   /** Game still running: <res> shows "*" (or there is no result at all). */
-  const isOngoing = ($row) => {
-    const res = lbt.chapterResult($row);
-    return !res || res === '*';
-  };
-  const modeOf = ($row) => (isOngoing($row) ? 'ongoing' : 'finished');
-
-  // Is Shift held right now? Tracked so the icon can switch before the click.
+  const modeFor = result => !result || result === '*' ? 'ongoing' : 'finished';
+  const modeOf = $row => modeFor(lbt.chapterResult($row));
   let shiftDown = false;
 
-  /** Mode shown on the button: finished games switch to clearOnly while Shift is held. */
-  const displayModeOf = ($row) => {
-    const mode = modeOf($row);
-    return mode === 'finished' && shiftDown ? 'clearOnly' : mode;
-  };
-
-  /** Updates icon and tooltip to the chapter's current mode. */
-  function refreshState($btn, $row) {
-    const mode = displayModeOf($row);
+  function refreshState($btn, $row, result = lbt.chapterResult($row)) {
+    const current = modeFor(result);
+    const mode = current === 'finished' && shiftDown ? 'clearOnly' : current;
     if ($btn.attr('data-mode') === mode) return;
     const title = t(MODES[mode].title);
     $btn.attr({ 'data-mode': mode, 'data-icon': MODES[mode].icon, title, 'aria-label': title });
@@ -88,8 +77,13 @@
     return steps.every((msg) => lbt.sendToStudy(msg, chapterId));
   }
 
-  lbt.addChapterButton(CLASS, ($row) => {
-    const $btn = lbt.chapterActButton(CLASS, MODES.finished.icon, t(MODES.finished.title), async (_, e) => {
+  lbt.addChapterButton({
+    className: CLASS,
+    icon: MODES.finished.icon,
+    title: t(MODES.finished.title),
+    update: refreshState,
+    async onClick($row, $btn, e) {
+      const roundId = lbt.roundId();
       const chapterId = $row.attr('data-id');
       if (!chapterId) return;
 
@@ -103,28 +97,27 @@
         ok: t(mode.ok),
         danger: true,
       });
-      if (!ok) return;
+      if (!ok || roundId !== lbt.roundId() || !$row[0].isConnected || chapterId !== $row.attr('data-id')) return;
 
       // Only analyse if the user confirmed it AND the game is still finished
       // (it may have been reopened while the dialog was open).
-      const analyse = mode.analyse && !isOngoing($row);
+      const analyse = mode.analyse && modeOf($row) === 'finished';
 
       if (!run(chapterId, analyse)) await lbt.alert(t('socketError'));
-    });
-    refreshState($btn, $row);
-    return $btn;
+    },
   });
 
-  // Keep every button in sync with its chapter's result ("*" -> "1-0", ...).
   const refreshAll = () => lbt.eachChapterButton(CLASS, refreshState);
-  lbt.onDomChange('.study__chapters', refreshAll);
 
   // Follow the Shift key to swap icons live.
   const setShift = (down) => {
     if (down === shiftDown) return;
     shiftDown = down;
-    refreshAll();
+    if (!document.hidden) refreshAll();
   };
+  lbt.events.on('page.visibility', visible => {
+    if (!visible) shiftDown = false;
+  });
   window.addEventListener('keydown', (e) => e.key === 'Shift' && setShift(true), true);
   window.addEventListener('keyup', (e) => e.key === 'Shift' && setShift(false), true);
   // Shift pressed/released while the page had no focus: resync from the mouse.

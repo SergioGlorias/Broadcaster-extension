@@ -30,7 +30,7 @@
       moveAgeHint: 'Snapshot only. A long think does not confirm an orphan board.',
       noMoveTime: 'Last move time unavailable',
       noOngoing: 'No ongoing games',
-      checkRoundTitle: 'Check for incomplete analyses',
+      checkRoundTitle: 'Check for incomplete analyses (Shift+click to refresh all)',
       checking: 'Checking games…',
       analysing: 'Processing games…',
       alreadyAnalysed: 'Analysed or pending',
@@ -85,7 +85,7 @@
       moveAgeHint: 'Um jogador pode estar a pensar. Estes tempos não confirmam uma falha da fonte.',
       noMoveTime: 'Hora do último lance indisponível',
       noOngoing: 'Sem partidas em curso',
-      checkRoundTitle: 'Verificar análises incompletas',
+      checkRoundTitle: 'Verificar análises incompletas (Shift+clique para atualizar tudo)',
       checking: 'A verificar partidas…',
       analysing: 'A processar partidas…',
       alreadyAnalysed: 'Analisadas ou pendentes',
@@ -154,6 +154,7 @@
     const pubsub = window.lichess?.pubsub;
     if (!pubsub?.emit) return false;
     pubsub.emit('socket.send', t, d);
+    lbt.events.emit('chapter.action', { id: d, action: t });
     return true;
   };
 
@@ -223,7 +224,7 @@
     $gear.attr('href')?.match(/\/broadcast\/round\/(\w{8})\/edit$/)?.[1];
 
   lbt.addManagerButton = ({ className, icon, title, onClick, disabled = () => false }) =>
-    lbt.onDomChange('.relay-admin', () => {
+    lbt.onRender('manager.render', () => {
       const $gear = lbt.roundGear();
       if (!lbt.roundId($gear)) return;
       const $header = $gear.parent();
@@ -241,7 +242,7 @@
           e.preventDefault();
           e.stopPropagation();
           const id = lbt.roundId();
-          if (id && !$btn.prop('disabled')) onClick(id, $btn);
+          if (id && !$btn.prop('disabled')) onClick(id, $btn, e);
         });
       // Keep the reset action last, including after a redraw.
       const $reset = $tools.children('.lbt-reset-round');
@@ -263,78 +264,144 @@
   /** Text of the chapter's <res> ("1-0", "*", ...), '' if none. */
   lbt.chapterResult = ($row) => $row.children('res').first().text().trim();
 
-  /**
-   * Adds a button (made by `create($row)`) to every chapter row the user can
-   * edit, i.e. rows that have Lichess's gear (.act) button.
-   */
-  lbt.addChapterButton = (className, create) =>
-    lbt.onDomChange('.study__chapters', () => {
-      $(CHAPTER_ROWS).each((_, row) => {
+  // A result change only needs the buttons on that row. A list replacement
+  // also needs to discover any rows that were not present at startup.
+  // Capture before the native chapter row handles a click. Only buttons
+  // created here are eligible, even if another element copies their classes.
+  const chapterActions = new WeakMap();
+  document.addEventListener('click', event => {
+    const btn = event.target.closest?.('button');
+    const action = chapterActions.get(btn);
+    if (!action) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const row = btn.parentElement;
+    if (btn.disabled || !row?.matches(CHAPTER_ROWS) || !row.querySelector(':scope > .act:not([class*="lbt-"])')) return;
+    btn.blur();
+    action($(row), $(btn), event);
+  }, true);
+
+  lbt.addChapterButton = ({ className, icon, title, onClick, update }) =>
+    lbt.onRender('chapters.render', changes => {
+      const rows = changes ? changes.keys() : document.querySelectorAll(CHAPTER_ROWS);
+      for (const row of rows) {
+        if (!row.matches(CHAPTER_ROWS)) continue;
         const $row = $(row);
-        if ($row.children(`.${className}`).length) return;
+        let $btn = $row.children(`.${className}`);
         const $gear = $row.children('.act').not('[class*="lbt-"]');
-        if ($gear.length) $gear.before(create($row));
-      });
+        if (!$gear.length) {
+          $btn.remove();
+          continue;
+        }
+        if (!$btn.length) {
+          $btn = $('<button type="button">')
+            .addClass(`act ${className}`)
+            .attr({ 'data-icon': icon, title, 'aria-label': title });
+          chapterActions.set($btn[0], onClick);
+          $gear.before($btn);
+        }
+        update?.($btn, $row, changes?.get(row));
+      }
     });
 
   /** All buttons of a feature currently in the list, with their row. */
   lbt.eachChapterButton = (className, fn) =>
     $(`${CHAPTER_ROWS} > .${className}`).each((_, btn) => fn($(btn), $(btn).parent()));
 
-  /** Icon button styled like Lichess's chapter gear (.act). `onClick($btn, event)` */
-  lbt.chapterActButton = (className, icon, title, onClick) => {
-    const $btn = $('<button type="button">')
-      .addClass(`act ${className}`)
-      .attr({ 'data-icon': icon, title, 'aria-label': title });
-    $btn.on('click', (e) => {
-      // The chapter row is itself a button: don't open the chapter.
-      e.preventDefault();
-      e.stopPropagation();
-      $btn[0].blur();
-      onClick($btn, e);
-    });
-    return $btn;
-  };
-
   // ---- DOM watching -----------------------------------------------------------
   // Lichess re-renders with snabbdom, so features re-inject on DOM changes.
-  const watchers = new Map();
+  const watchers = new Map([
+    ['.relay-admin', 'manager.render'],
+    ['.study__chapters', 'chapters.render'],
+    ['.relay-admin, .study__side, .study__chapters, .relay-games', 'boards.render'],
+  ]);
+  let round = lbt.roundId();
   const pending = new Set();
-  lbt.onDomChange = (selector, fn) => {
-    if (!watchers.has(selector)) watchers.set(selector, []);
-    watchers.get(selector).push(fn);
-    fn();
+  const dirty = new Set();
+  let rebuild = false;
+
+  // Render once on registration, then only when the corresponding panel changes.
+  lbt.onRender = (name, fn) => {
+    const unsubscribe = lbt.events.on(name, fn);
+    if (!document.hidden) fn();
+    return unsubscribe;
   };
 
+  let frame;
   function run() {
-    for (const fn of pending) {
-      try {
-        fn();
-      } catch (e) {
-        console.error('[Lichess Broadcaster Tools]', e);
+    frame = undefined;
+    if (!window.document?.body || document.hidden) return;
+    // Share each changed chapter's result between the summary and its icon.
+    const changes = rebuild ? null : new Map();
+    if (changes) {
+      for (const row of dirty) {
+        if (row.matches(CHAPTER_ROWS)) changes.set(row, lbt.chapterResult($(row)));
+        else if (row.matches('.relay-games > a.relay-game')) changes.set(row, undefined);
       }
     }
+    dirty.clear();
+    rebuild = false;
+    if (pending.has('manager.render')) {
+      const id = lbt.roundId();
+      if (round !== id) {
+        const previous = round;
+        round = id;
+        lbt.events.emit('round.change', { previous, id });
+      }
+    }
+    for (const name of pending) lbt.events.emit(name, changes);
     pending.clear();
   }
 
-  // The panels themselves can be replaced. Match both edits inside a panel
-  // and a newly inserted subtree containing one.
-  function affects(record, selector) {
-    const target = record.target;
-    const element = target.nodeType === 1 ? target : target.parentElement;
-    if (element?.closest('.lbt-manager')) return false;
-    if (element?.closest(selector)) return true;
-    return Array.from(record.addedNodes).some(node =>
-      node.nodeType === 1 && (node.matches(selector) || node.querySelector(selector)),
-    );
+  const ignore = '.lbt-manager, .relay-admin .log, .mini-game__clock';
+  const decorations = '.lbt-manager, .lbt-delete-chapter, .lbt-reanalyse-chapter';
+  const observer = new MutationObserver(records => {
+    if (!window.document?.body) return;
+    for (const record of records) {
+      const target = record.target;
+      const el = target.nodeType === 1 ? target : target.parentElement;
+      if (!el?.isConnected || el.closest(ignore)) continue;
+      const added = Array.from(record.addedNodes);
+      const nodes = added.concat(Array.from(record.removedNodes));
+      if (nodes.length && nodes.every(n => n.nodeType === 1 && n.matches('.log, .mini-game__clock'))) continue;
+      // Ignore our own insertions, but repair controls removed by a redraw.
+      if (!record.removedNodes.length && added.length &&
+          added.every(n => n.nodeType === 1 && n.matches(decorations))) continue;
+
+      const row = el.closest(CHAPTER_ROWS + ', .relay-games > a.relay-game');
+      for (const [selector, name] of watchers) {
+        if (!el.closest(selector) && !nodes.some(n => n.nodeType === 1 &&
+            (n.matches(selector) || n.querySelector(selector)))) continue;
+        if (row && record.type !== 'attributes') dirty.add(row);
+        else rebuild = true;
+        pending.add(name);
+      }
+    }
+    if (frame === undefined && pending.size) frame = requestAnimationFrame(run);
+  });
+
+  function observe() {
+    observer.observe(document.body, {
+      childList: true, subtree: true, characterData: true, attributeFilter: ['href'],
+    });
   }
 
-  new MutationObserver(records => {
-    const scheduled = pending.size > 0;
-    for (const [selector, callbacks] of watchers) {
-      if (!records.some(record => affects(record, selector))) continue;
-      for (const fn of callbacks) pending.add(fn);
+  // Background scans continue. Reconcile once on return instead of keeping
+  // detached rows and a backlog of mutations from the hidden tab.
+  if (!document.hidden) observe();
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      observer.disconnect();
+      if (frame !== undefined) cancelAnimationFrame(frame);
+      frame = undefined;
+      dirty.clear();
+      pending.clear();
+    } else {
+      observe();
+      rebuild = true;
+      for (const name of watchers.values()) pending.add(name);
+      run();
     }
-    if (!scheduled && pending.size) requestAnimationFrame(run);
-  }).observe(document.body, { childList: true, subtree: true, characterData: true, attributeFilter: ['href'] });
+    lbt.events.emit('page.visibility', !document.hidden);
+  });
 })();

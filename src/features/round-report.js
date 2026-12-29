@@ -4,7 +4,7 @@
   const lbt = window.__lbt;
   if (!lbt?.$) return;
   const { $, t } = lbt;
-  let panel, owner, timer;
+  let panel, owner, timer, deferred;
 
   function close() {
     clearInterval(timer);
@@ -19,7 +19,7 @@
     if (owner !== id) return close();
     if (!panel[0].isConnected) $('.relay-admin .lbt-round-summary').first().after(panel);
   }
-  lbt.onDomChange('.relay-admin', mount);
+  lbt.onRender('manager.render', mount);
 
   function open(id) {
     close();
@@ -28,8 +28,32 @@
     mount();
   }
 
+  lbt.events.on('page.visibility', visible => {
+    clearInterval(timer);
+    if (!visible) return;
+    const render = deferred;
+    deferred = undefined;
+    if (render && render.id === lbt.roundId()) render.draw();
+    else if (panel?.find('.lbt-warning').length) countdown();
+  });
+
+  function countdown() {
+    const warning = panel.find('.lbt-warning');
+    const tick = () => {
+      const seconds = lbt.retrySeconds();
+      warning.text(seconds ? t('rateLimited').replace('{seconds}', seconds) : t('retryReady'));
+      if (!seconds) clearInterval(timer);
+    };
+    timer = setInterval(tick, 1000);
+    tick();
+  }
+
   lbt.roundProgress = (id, label, current, total) => {
-    if (!total) {
+    if (document.hidden) {
+      deferred = { id, draw: () => lbt.roundProgress(id, label, current, total) };
+      return;
+    }
+    if (!total || owner !== id || !panel?.find('progress').length) {
       open(id);
       panel.append($('<div role="status">'), $('<progress>').attr('aria-label', label));
     }
@@ -53,21 +77,18 @@
   }
 
   lbt.roundReport = (id, lines, items, limited) => {
+    if (document.hidden) {
+      deferred = { id, draw: () => lbt.roundReport(id, lines, items, limited) };
+      return;
+    }
     if (limited && !lines.length && owner === id && panel?.find('.lbt-warning').length) return;
     open(id);
     panel.append($('<button type="button" class="lbt-close">').text('×')
       .attr('aria-label', t('closeReport')).on('click', close));
     panel.append($('<div role="status">').text(lines.join('\n')));
     if (limited) {
-      const warning = $('<div class="lbt-warning">');
-      panel.append(warning);
-      const tick = () => {
-        const seconds = lbt.retrySeconds();
-        warning.text(seconds ? t('rateLimited').replace('{seconds}', seconds) : t('retryReady'));
-        if (!seconds) clearInterval(timer);
-      };
-      timer = setInterval(tick, 1000);
-      tick();
+      panel.append($('<div class="lbt-warning">'));
+      countdown();
     }
     if (!items.length) return;
     const list = $('<div class="lbt-report-list">');

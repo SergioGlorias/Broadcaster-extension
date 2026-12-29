@@ -29,6 +29,7 @@
       const ok = await lbt.confirm(t('resetConfirm'), t('resetOk'), t('cancel'));
       if (!ok || roundId !== lbt.roundId()) return $btn.prop('disabled', false);
       $btn.addClass('lbt-busy');
+      lbt.events.emit('round.reset', { id: roundId });
       resetRound(roundId);
     },
   });

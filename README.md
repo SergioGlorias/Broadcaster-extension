@@ -15,7 +15,7 @@ Round actions appear in a separate row below the Broadcast manager title and gea
 
 - **Time since last move** — click **Ongoing** to take a snapshot of unfinished games,
   sorted by longest wait first. Click a game to open it. Click **Ongoing** again to
-  refresh. Each snapshot uses one queued round preview request. Missing timestamps
+  refresh. Snapshots can reuse the round preview for up to 10 seconds. Missing timestamps
   appear last. The elapsed time can include normal thinking time. Lila tracks orphan
   boards separately by matching chapters against games received from the source.
 
@@ -24,6 +24,16 @@ Round actions appear in a separate row below the Broadcast manager title and gea
   with missing, possibly incomplete or unverifiable analyses. A count of 72/80 means
   the main line had 72 half-moves at request time and now has 80. Matching lengths
   cannot rule out moves being replaced or gaps within the analysis.
+
+  Each scan fetches a fresh chapter list. Unchanged games reuse matching-length
+  assessments for up to five minutes. Missing, pending and potentially incomplete
+  analyses are cached for 30 seconds. **Shift+click** the magnifying glass to
+  bypass saved assessments, for example after another contributor edits a game.
+  The cache lives in the current tab and is cleared on round changes and resets.
+  Chapter edits from the extension invalidate that game's assessment. The microscope
+  always checks fresh data before requesting an analysis. The resulting assessments
+  can also be reused by the magnifying glass. The summary and ongoing list share
+  in-flight preview requests for the same round until invalidated.
 
 - **Analyse finished games** — the microscope in the Broadcast manager asks for confirmation before checking all finished games in the round, including hidden chapters. It skips pending and completed computer analyses, preserves annotations and variations, and reports the number of requests sent. If a chapter disappears (404/410), the check continues and reports skipped checks. Network errors, rate limits and unexpected study or chapter IDs stop the batch. The server decides which requests to accept.
 
@@ -78,6 +88,33 @@ Round actions appear in a separate row below the Broadcast manager title and gea
   Lichess (`<html lang>`). `_locales/` only translates the extension's name/description.
 - Available icons: <https://lichess.org/assets/oops/font.html> (use `data-icon="\ueXXX"`).
 
+## Background tabs and chapter controls
+
+One capture-phase click listener handles all extension chapter buttons, including
+replacement rows. Native chapter selection and editing keep their own handlers.
+
+When the tab is hidden, the extension disconnects its DOM observer and pauses the
+summary timer and visual countdown. User-started scans continue through the rate-limited
+queue. When the tab becomes visible, the extension reconciles the board list once
+and displays the latest progress or report. The cooldown still uses elapsed time.
+
+## Internal events
+
+The extension uses a synchronous event bus in the current tab. Subscribe with
+`const stop = lbt.events.on(name, handler)` and call `stop()` to unsubscribe.
+These events do not send socket messages or make HTTP requests.
+
+- `page.visibility` carries a boolean indicating whether the tab is visible.
+- `manager.render`, `boards.render`, `chapters.render` share the DOM changes collected
+  in one animation frame. A full rebuild is requested when the list is replaced.
+- `round.change` carries the previous and current round IDs. `round.reset` signals a
+  confirmed reset request, not server completion.
+- `chapter.add`, `chapter.remove` and `chapter.result` report changes by chapter ID.
+  The public list provides a finished flag instead of the exact result. Moving a row
+  within the list does not change its identity.
+- `chapter.action` signals a command sent by the extension. The cache listens for
+  chapter and round events to discard outdated data.
+
 ## Sites
 
 The extension runs on broadcast pages (`/broadcast/*`) of:
@@ -103,8 +140,9 @@ The extension runs on broadcast pages (`/broadcast/*`) of:
 
 ```
 manifest.json          Manifest V3 (shared by Chrome and Firefox)
+src/events.js          Local event subscriptions and dispatch
 src/common.js          Shared helpers (on top of cash): i18n, icons, Lichess dialogs, chapter list, DOM watcher
-src/study-requests.js  Shared study request queue and rate limit handling
+src/study-requests.js  Round cache, shared study request queue and rate limit handling
 src/features/          Round summary, actions, inline reports and chapter tools
 src/content.css        Styles
 _locales/              Translated name/description (en, pt_PT, pt_BR)
