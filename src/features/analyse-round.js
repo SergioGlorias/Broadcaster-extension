@@ -1,82 +1,104 @@
-// Request missing analyses without clearing any chapter data.
+// Scan finished games or request missing analyses. Neither action clears any data.
 (() => {
   'use strict';
-
   const lbt = window.__lbt;
   if (!lbt?.$) return;
   const { $, t } = lbt;
-  const CLASS = 'lbt-analyse-round';
   let running = false;
 
-  async function loadStudy(roundId, chapterId) {
-    const path = chapterId ? '/' + chapterId : '?chapters=1';
-    const response = await fetch('/study/' + roundId + path, {
-      headers: { Accept: 'application/web.lichess+json', 'X-Requested-With': 'XMLHttpRequest' },
-      cache: 'no-store',
-      signal: AbortSignal.timeout(15000),
-    });
-    // A chapter may have been deleted since the round was loaded.
-    if (chapterId && [404, 410].includes(response.status)) return null;
-    if (!response.ok) throw new Error('HTTP ' + response.status);
-    const { study } = await response.json();
-    if (study.id !== roundId || (chapterId && study.chapter?.id !== chapterId))
-      throw new Error('Unexpected study or chapter');
-    return study;
+  // Two characters per half-move in the recorded path. The first tree part
+  // is the initial position, including when a game starts from a custom FEN.
+  function coverage(serverEval, tree) {
+    if (!serverEval) return 'missing';
+    if (serverEval.done === false) return 'pending';
+    const { path, done } = serverEval;
+    if (done !== true) return 'unknownState';
+    if (typeof path !== 'string' || !path.length || path.length % 2) return 'unknownPath';
+    if (!Array.isArray(tree) || !tree.length || !Number.isInteger(tree[0]?.ply) ||
+        !tree.every((node, i) => node?.ply === tree[0].ply + i)) return 'unknownTree';
+    const requested = path.length / 2;
+    const current = tree.length - 1;
+    if (requested > current) return 'unknownLonger';
+    return requested < current ? 'short' : 'matched';
   }
 
-  async function analyse(roundId) {
+  async function analyse(roundId, checkOnly) {
     if (running || roundId !== lbt.roundId()) return;
+    if (lbt.retrySeconds()) return lbt.roundReport(roundId, [], [], true);
     running = true;
-    const buttons = () => $('.' + CLASS);
+    const buttons = () => $('.lbt-analyse-round, .lbt-check-round');
     buttons().prop('disabled', true);
-    let sent = 0;
-    let failed = 0;
+    const totals = { short: 0, matched: 0, pending: 0, missing: 0, unknown: 0 };
+    const items = [];
+    let sent = 0, failed = 0, skipped = 0, processed = 0, total = 0;
     let error = '';
+    const label = t(checkOnly ? 'checking' : 'analysing');
     try {
-      const ok = await lbt.confirm(t('analyseRoundConfirm'), t('analyseRoundOk'), t('cancel'));
-      if (!ok || roundId !== lbt.roundId()) return;
-
-      // The visible chapter list can be filtered. Previews cover the whole round.
-      const { chapters } = await loadStudy(roundId);
-      const finished = chapters.filter(c => c.status && c.status !== '*');
-      for (const [index, { id }] of finished.entries()) {
+      if (!checkOnly && !await lbt.confirm(t('analyseRoundConfirm'), t('analyseRoundOk'), t('cancel'))) return;
+      if (roundId !== lbt.roundId()) return;
+      lbt.roundProgress(roundId, label, 0, 0);
+      const previews = await lbt.loadStudy(roundId);
+      if (!previews || roundId !== lbt.roundId()) return;
+      const finished = previews.chapters.map((c, i) => ({ ...c, board: i + 1 }))
+        .filter(c => c.status && c.status !== '*');
+      total = finished.length;
+      for (const { id, board, name } of finished) {
         if (roundId !== lbt.roundId()) return;
-        buttons().text(` ${index + 1}/${finished.length}`);
-        const study = typeof id === 'string' && /^\w{8}$/.test(id) ? await loadStudy(roundId, id) : null;
+        lbt.roundProgress(roundId, label, processed, total);
+        const study = typeof id === 'string' && /^\w{8}$/.test(id) ? await lbt.loadStudy(roundId, id) : null;
         if (roundId !== lbt.roundId()) return;
+        processed++;
         const chapter = study?.chapter;
         if (!Array.isArray(chapter?.tags)) {
           failed++;
           continue;
         }
-        // A pending evaluation also has serverEval. Recheck the live PGN result.
         const result = chapter.tags.find(tag => /^result$/i.test(tag?.[0]))?.[1];
-        if (!result || result === '*' || chapter.serverEval) continue;
-        if (!lbt.sendToStudy('requestAnalysis', id)) {
+        if (!result || result === '*') continue;
+        if (checkOnly) {
+          const state = coverage(chapter.serverEval, study.treeParts);
+          const unknown = state.startsWith('unknown');
+          totals[unknown ? 'unknown' : state]++;
+          if (unknown || state === 'short' || state === 'missing') {
+            let reason = t('coverage_' + state);
+            if (state === 'short' || state === 'unknownLonger')
+              reason += ' · ' + chapter.serverEval.path.length / 2 + '/' + (study.treeParts.length - 1) + ' ' + t('plies');
+            items.push({ id, label: '#' + board + ' ' + (chapter.name || name || id), reason });
+          }
+        } else if (chapter.serverEval) skipped++;
+        else if (lbt.sendToStudy('requestAnalysis', id)) sent++;
+        else {
           error = t('socketError');
           break;
         }
-        sent++;
       }
     } catch (e) {
-      console.error('[Lichess Broadcaster Tools]', e);
-      error = t('analyseRoundError');
+      if (!lbt.retrySeconds()) {
+        console.error('[Lichess Broadcaster Tools]', e);
+        error = t('analyseRoundError');
+      }
     } finally {
       running = false;
-      buttons().text('').prop('disabled', false);
+      buttons().prop('disabled', false);
     }
     if (roundId !== lbt.roundId()) return;
-    const summary = [t('analyseRoundDone') + ': ' + sent];
-    if (failed) summary.push(t('analyseRoundFailed') + ': ' + failed);
-    if (error) summary.push(error);
-    await lbt.alert(summary.join('\n'));
+    const lines = checkOnly
+      ? Object.entries(totals).map(([key, count]) => t('coverage_' + key) + ': ' + count)
+      : [t('analyseRoundDone') + ': ' + sent, t('alreadyAnalysed') + ': ' + skipped];
+    if (failed) lines.push(t('analyseRoundFailed') + ': ' + failed);
+    if (error) lines.push(error);
+    const limited = lbt.retrySeconds() > 0;
+    if (error || limited) lines.unshift(label + ' ' + processed + '/' + total);
+    lbt.roundReport(roundId, lines, items, limited);
   }
 
-  lbt.addManagerButton({
-    className: CLASS,
-    icon: lbt.icons.microscope,
-    title: t('analyseRoundTitle'),
-    disabled: () => running,
-    onClick: analyse,
-  });
+  for (const checkOnly of [false, true]) {
+    lbt.addManagerButton({
+      className: checkOnly ? 'lbt-check-round' : 'lbt-analyse-round',
+      icon: checkOnly ? lbt.icons.search : lbt.icons.microscope,
+      title: t(checkOnly ? 'checkRoundTitle' : 'analyseRoundTitle'),
+      disabled: () => running,
+      onClick: id => analyse(id, checkOnly),
+    });
+  }
 })();

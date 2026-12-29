@@ -25,11 +25,28 @@
       cancel: 'Cancel',
       resetTitle: 'Reset round',
       roundSummary: 'Total · Finished · Ongoing',
+      checkRoundTitle: 'Check for incomplete analyses',
+      checking: 'Checking games…',
+      analysing: 'Processing games…',
+      alreadyAnalysed: 'Analysed or pending',
+      closeReport: 'Close report',
+      retryReady: 'You can retry now.',
+      coverage_short: 'Possibly incomplete',
+      coverage_matched: 'Matching game length',
+      coverage_pending: 'Pending',
+      coverage_missing: 'No analysis',
+      coverage_unknown: 'Unable to compare',
+      coverage_unknownState: 'Unknown analysis status',
+      coverage_unknownPath: 'Missing or invalid analysis path',
+      coverage_unknownTree: 'Missing or invalid main line',
+      coverage_unknownLonger: 'Analysis longer than game',
+      plies: 'half-moves',
       analyseRoundTitle: 'Analyse finished games without computer analysis',
       analyseRoundConfirm: 'Request computer analysis for all finished games in this round?\nGames with pending or completed analysis will be skipped.',
       analyseRoundOk: 'Analyse',
       analyseRoundDone: 'Analysis requests sent',
       analyseRoundFailed: 'Games that could not be checked',
+      rateLimited: 'Lichess request limit reached (429). Try again in {seconds} s.',
       analyseRoundError: 'Check incomplete. Try again later.',
       resetConfirm:
         'Reset this round?\nAll games will be deleted and the sync will start again from the source.',
@@ -58,11 +75,28 @@
       cancel: 'Cancelar',
       resetTitle: 'Reiniciar ronda',
       roundSummary: 'Total · Terminadas · Em curso',
+      checkRoundTitle: 'Verificar análises incompletas',
+      checking: 'A verificar partidas…',
+      analysing: 'A processar partidas…',
+      alreadyAnalysed: 'Analisadas ou pendentes',
+      closeReport: 'Fechar relatório',
+      retryReady: 'Já podes tentar novamente.',
+      coverage_short: 'Possivelmente incompletas',
+      coverage_matched: 'Com o mesmo número de lances',
+      coverage_pending: 'Pendentes',
+      coverage_missing: 'Sem análise',
+      coverage_unknown: 'Sem dados para comparar',
+      coverage_unknownState: 'Estado da análise desconhecido',
+      coverage_unknownPath: 'Caminho da análise ausente ou inválido',
+      coverage_unknownTree: 'Linha principal ausente ou inválida',
+      coverage_unknownLonger: 'Análise mais longa do que a partida',
+      plies: 'meios-lances',
       analyseRoundTitle: 'Analisar partidas terminadas sem análise de computador',
       analyseRoundConfirm: 'Pedir análise de computador para todas as partidas terminadas desta ronda?\nAs partidas com análise pendente ou concluída serão ignoradas.',
       analyseRoundOk: 'Analisar',
       analyseRoundDone: 'Pedidos de análise enviados',
       analyseRoundFailed: 'Partidas que não foi possível verificar',
+      rateLimited: 'Limite de pedidos do Lichess atingido (429). Tenta novamente daqui a {seconds} s.',
       analyseRoundError: 'Verificação incompleta. Tente novamente mais tarde.',
       resetConfirm:
         'Reiniciar esta ronda?\nTodos os jogos serão apagados e a sincronização recomeça a partir da fonte.',
@@ -93,6 +127,7 @@
   // ---- Icons ----------------------------------------------------------------
   // https://lichess.org/assets/oops/font.html
   lbt.icons = {
+    search: '\ue057', // Search
     reload: '\ue078', // Reload
     trash: '\ue04f', // Trash
     microscope: '\ue01f', // Microscope
@@ -182,7 +217,12 @@
       const $gear = lbt.roundGear();
       if (!lbt.roundId($gear)) return;
       const $header = $gear.parent();
-      if ($header.children('.' + className).length) return;
+      let $tools = $header.children('.lbt-round-tools');
+      if (!$tools.length) {
+        $tools = $('<div class="lbt-round-tools">');
+        $header.append($tools);
+      }
+      if ($tools.children('.' + className).length) return;
       const $btn = $('<button type="button">')
         .addClass('lbt-manager ' + className)
         .attr({ 'data-icon': icon, title, 'aria-label': title })
@@ -193,9 +233,10 @@
           const id = lbt.roundId();
           if (id && !$btn.prop('disabled')) onClick(id, $btn);
         });
-      // Keep reset closest to the gear, even if only one button was removed.
-      const $reset = $header.children('.lbt-reset-round');
-      ($reset.length ? $reset : $gear).before($btn);
+      // Keep the reset action last, including after a redraw.
+      const $reset = $tools.children('.lbt-reset-round');
+      if ($reset.length) $reset.before($btn);
+      else $tools.append($btn);
     });
 
   // ---- Study chapter list ---------------------------------------------------

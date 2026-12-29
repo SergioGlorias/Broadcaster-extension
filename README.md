@@ -4,6 +4,8 @@ Browser extension (Chrome and Firefox) to help the Lichess broadcast team.
 
 ## Features
 
+Round actions appear in a separate row below the Broadcast manager title and gear.
+
 - **Round summary** — the Broadcast manager shows total, finished and ongoing games.
   A lone `Chapter 1` is a placeholder and counts as zero games.
   Games with `*` or no result count as ongoing. Counts follow the chapter list live,
@@ -11,10 +13,22 @@ Browser extension (Chrome and Firefox) to help the Lichess broadcast team.
   uses the public games list, counting pinned boards once. If neither list provides
   results, it checks round previews once a minute while the browser tab is visible.
 
+- **Check for incomplete analyses** — the magnifying glass scans finished games on demand.
+  It never requests analysis or changes annotations. The inline report links to games
+  with missing, possibly incomplete or unverifiable analyses. A count of 72/80 means
+  the main line had 72 half-moves at request time and now has 80. Matching lengths
+  cannot rule out moves being replaced or gaps within the analysis.
+
 - **Analyse finished games** — the microscope in the Broadcast manager asks for confirmation before checking all finished games in the round, including hidden chapters. It skips pending and completed computer analyses, preserves annotations and variations, and reports the number of requests sent. If a chapter disappears (404/410), the check continues and reports skipped checks. Network errors, rate limits and unexpected study or chapter IDs stop the batch. The server decides which requests to accept.
 
-- **Reset round** — ⟳ icon (*Reload*, `\ue078`) in the *Broadcast manager* header,
-  right next to the gear. Asks for confirmation using Lichess's own dialog
+  Both actions show progress and a dismissible report below the round summary.
+  A rate limit leaves partial results visible with a countdown.
+  Both actions and the summary share a queue per tab. Study reads run one at a time
+  with a one-second pause after each response. HTTP 429 stops the batch and pauses
+  reads for at least 60 seconds, or longer if requested by `Retry-After`.
+  Restart the batch manually after the cooldown.
+
+- **Reset round** — ⟳ icon (*Reload*, `\ue078`) at the end of the round actions row. Asks for confirmation using Lichess's own dialog
   (`lichess.dialog.confirm`) and does the same as the "Reset this round" button on the
   round edit page (`POST /broadcast/round/{id}/reset`). Only shown to users who have
   access to the Broadcast manager (contributors).
@@ -84,7 +98,8 @@ The extension runs on broadcast pages (`/broadcast/*`) of:
 ```
 manifest.json          Manifest V3 (shared by Chrome and Firefox)
 src/common.js          Shared helpers (on top of cash): i18n, icons, Lichess dialogs, chapter list, DOM watcher
-src/features/          One file per feature (round-summary, reset-round, analyse-round, delete-chapter, reanalyse-chapter)
+src/study-requests.js  Shared study request queue and rate limit handling
+src/features/          Round summary, actions, inline reports and chapter tools
 src/content.css        Styles
 _locales/              Translated name/description (en, pt_PT, pt_BR)
 ```

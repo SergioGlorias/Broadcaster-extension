@@ -32,14 +32,8 @@
   // Fetch previews only when neither list provides reliable counts.
   async function loadPreviews(id, check) {
     try {
-      const response = await fetch('/study/' + id + '?chapters=1', {
-        headers: { Accept: 'application/web.lichess+json', 'X-Requested-With': 'XMLHttpRequest' },
-        cache: 'no-store',
-        signal: AbortSignal.timeout(15000),
-      });
-      if (!response.ok) throw new Error('HTTP ' + response.status);
-      const { study } = await response.json();
-      if (study.id !== id || !Array.isArray(study.chapters)) throw new Error('Unexpected study');
+      const study = await lbt.loadStudy(id);
+      if (!study) return;
       if (id !== lbt.roundId() || check !== nextCheck) return;
       cached = counts(study.chapters.map(c => c.status), study.chapters[0]?.name);
       refresh();
@@ -81,7 +75,9 @@
       nextCheck = 0;
     } else if (!document.hidden && Date.now() >= nextCheck) {
       nextCheck = Date.now() + 60000;
-      loadPreviews(id, nextCheck);
+      const seconds = lbt.retrySeconds();
+      if (seconds) nextCheck = Date.now() + seconds * 1000;
+      else loadPreviews(id, nextCheck);
     }
     $summary.find('strong').each((i, el) => {
       const value = String(cached?.[i] ?? '–');

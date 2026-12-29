@@ -1,13 +1,24 @@
 /* Lichess Broadcaster Tools */
 
-/* Icon button in the Broadcast manager header, styled like the gear link. */
-.relay-admin :is(.lbt-reset-round, .lbt-analyse-round) {
+/* Keep the native title and gear together above the round actions. */
+.relay-admin h2:has(> .lbt-round-tools) {
+  flex-wrap: wrap;
+}
+.relay-admin h2 > .lbt-round-tools {
+  display: flex;
+  flex: 0 0 100%;
+  justify-content: center;
+  align-items: center;
+  gap: .5em;
+  margin-top: .35em;
+}
+
+.relay-admin :is(.lbt-reset-round, .lbt-analyse-round, .lbt-check-round) {
   background: none;
   border: none;
   padding: 0 .4em;
-  /* The header is flex "space-between": the auto margin keeps this button
-     glued to the gear link instead of floating in the middle. */
-  margin: 0 0 0 auto;
+  margin: 0;
+  white-space: nowrap;
   font-size: inherit;
   line-height: inherit;
   color: inherit;
@@ -15,17 +26,14 @@
   cursor: pointer;
   transition: color 150ms, opacity 150ms;
 }
-.relay-admin .lbt-analyse-round + .lbt-reset-round {
-  margin-left: 0;
-}
-.relay-admin .lbt-analyse-round:is(:hover, :focus-visible) {
+.relay-admin :is(.lbt-analyse-round, .lbt-check-round):is(:hover, :focus-visible) {
   opacity: 1;
   color: var(--c-primary, #3692e7);
 }
-.relay-admin .lbt-analyse-round:disabled {
+.relay-admin :is(.lbt-analyse-round, .lbt-check-round):disabled {
   cursor: wait;
 }
-.relay-admin :is(.lbt-reset-round, .lbt-analyse-round)::before {
+.relay-admin :is(.lbt-reset-round, .lbt-analyse-round, .lbt-check-round)::before {
   font-family: lichess;
   content: attr(data-icon);
 }
@@ -103,4 +111,44 @@
 }
 .relay-admin .lbt-round-summary span:last-child strong {
   color: var(--c-primary, #3692e7);
+}
+
+.relay-admin .lbt-report {
+  padding: .6em .8em;
+  border-bottom: 1px solid var(--c-border, #8885);
+  font-size: .9em;
+  line-height: 1.5;
+}
+.lbt-report [role="status"] {
+  white-space: pre-line;
+}
+.lbt-report progress {
+  display: block;
+  width: 100%;
+  height: .6em;
+  margin-top: .4em;
+  accent-color: var(--c-primary, #3692e7);
+}
+.lbt-report .lbt-close {
+  float: inline-end;
+  padding: 0 .3em;
+  font-size: 1.3em;
+  color: inherit;
+  cursor: pointer;
+}
+.lbt-report .lbt-warning {
+  color: var(--c-bad, #dc322f);
+}
+.lbt-report-list {
+  margin-top: .5em;
+  max-height: 12em;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+.lbt-report-list > div {
+  padding-block: .35em;
+  border-top: 1px solid var(--c-border, #8885);
+}
+.lbt-report-list small {
+  display: block;
 }
