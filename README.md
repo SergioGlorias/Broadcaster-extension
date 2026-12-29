@@ -4,6 +4,13 @@ Browser extension (Chrome and Firefox) to help the Lichess broadcast team.
 
 ## Features
 
+- **Round summary** — the Broadcast manager shows total, finished and ongoing games.
+  A lone `Chapter 1` is a placeholder and counts as zero games.
+  Games with `*` or no result count as ongoing. Counts follow the chapter list live,
+  including hidden rows. While the chapter list is unavailable or empty, the summary
+  uses the public games list, counting pinned boards once. If neither list provides
+  results, it checks round previews once a minute while the browser tab is visible.
+
 - **Analyse finished games** — the microscope in the Broadcast manager asks for confirmation before checking all finished games in the round, including hidden chapters. It skips pending and completed computer analyses, preserves annotations and variations, and reports the number of requests sent. If a chapter disappears (404/410), the check continues and reports skipped checks. Network errors, rate limits and unexpected study or chapter IDs stop the batch. The server decides which requests to accept.
 
 - **Reset round** — ⟳ icon (*Reload*, `\ue078`) in the *Broadcast manager* header,
@@ -77,7 +84,7 @@ The extension runs on broadcast pages (`/broadcast/*`) of:
 ```
 manifest.json          Manifest V3 (shared by Chrome and Firefox)
 src/common.js          Shared helpers (on top of cash): i18n, icons, Lichess dialogs, chapter list, DOM watcher
-src/features/          One file per feature (reset-round, delete-chapter, reanalyse-chapter)
+src/features/          One file per feature (round-summary, reset-round, analyse-round, delete-chapter, reanalyse-chapter)
 src/content.css        Styles
 _locales/              Translated name/description (en, pt_PT, pt_BR)
 ```

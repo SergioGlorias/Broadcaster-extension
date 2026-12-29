@@ -87,3 +87,20 @@
   white-space: pre-line;
   margin-top: 1em;
 }
+
+.relay-admin .lbt-round-summary {
+  display: flex;
+  justify-content: space-around;
+  flex-wrap: wrap;
+  gap: .4em;
+  padding: .55em .4em;
+  font-size: .9em;
+  border-bottom: 1px solid var(--c-border, #8885);
+}
+.relay-admin .lbt-round-summary strong {
+  margin-inline-end: .1em;
+  font-variant-numeric: tabular-nums;
+}
+.relay-admin .lbt-round-summary span:last-child strong {
+  color: var(--c-primary, #3692e7);
+}

@@ -24,6 +24,7 @@
       ok: 'OK',
       cancel: 'Cancel',
       resetTitle: 'Reset round',
+      roundSummary: 'Total · Finished · Ongoing',
       analyseRoundTitle: 'Analyse finished games without computer analysis',
       analyseRoundConfirm: 'Request computer analysis for all finished games in this round?\nGames with pending or completed analysis will be skipped.',
       analyseRoundOk: 'Analyse',
@@ -56,6 +57,7 @@
       ok: 'OK',
       cancel: 'Cancelar',
       resetTitle: 'Reiniciar ronda',
+      roundSummary: 'Total · Terminadas · Em curso',
       analyseRoundTitle: 'Analisar partidas terminadas sem análise de computador',
       analyseRoundConfirm: 'Pedir análise de computador para todas as partidas terminadas desta ronda?\nAs partidas com análise pendente ou concluída serão ignoradas.',
       analyseRoundOk: 'Analisar',
@@ -283,5 +285,5 @@
       for (const fn of callbacks) pending.add(fn);
     }
     if (!scheduled && pending.size) requestAnimationFrame(run);
-  }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  }).observe(document.body, { childList: true, subtree: true, characterData: true, attributeFilter: ['href'] });
 })();
