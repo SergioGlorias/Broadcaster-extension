@@ -148,3 +148,30 @@ for (const size of [100, 200]) {
     assert.deepEqual(events, [['round.change', 'round002']]);
   });
 }
+
+test('round check uses an SVG with or without the native search control', { skip: !process.env.LILA_CASH }, async t => {
+  const { JSDOM } = require('jsdom');
+  const { window } = new JSDOM(`<body>
+    <div class="relay-admin"><h2><a href="/broadcast/round/round001/edit"></a></h2></div>
+    <button class="relay-tour__side__search"><svg><use href="/images/icons/search.svg#icon"/></svg></button>
+    <div class="study__chapters"><div class="study-list"><button data-id="game0001"><res>*</res></button></div></div>
+  </body>`, { runScripts: 'outside-only', pretendToBeVisual: true });
+  t.after(() => window.close());
+  for (const file of [process.env.LILA_CASH, ...require('../manifest.json').content_scripts[0].js])
+    window.eval(readFileSync(file, 'utf8'));
+  const d = window.document;
+  const native = d.querySelector('.relay-tour__side__search svg');
+  const check = () => d.querySelector('.lbt-check-round');
+  assert.equal(check().hasAttribute('data-icon'), false);
+  assert.ok(check().getAttribute('aria-label'));
+  assert.notEqual(check().querySelector('svg'), native);
+  assert.equal(check().querySelector('use').getAttribute('href'), '/images/icons/search.svg#icon');
+  assert.ok(d.querySelector('.lbt-analyse-round[data-icon]'));
+  native.remove();
+  check().remove();
+  await Promise.resolve();
+  await new Promise(resolve => window.requestAnimationFrame(resolve));
+  const path = check().querySelector('svg[aria-hidden="true"] path');
+  assert.equal(path.namespaceURI, 'http://www.w3.org/2000/svg');
+  assert.equal(path.getAttribute('stroke'), 'currentColor');
+});

@@ -86,7 +86,8 @@ Round actions appear in a separate row below the Broadcast manager title and gea
   names are always escaped.
 - `chrome.i18n` is not available in that context: UI texts follow the language chosen on
   Lichess (`<html lang>`). `_locales/` only translates the extension's name/description.
-- Available icons: <https://lichess.org/assets/oops/font.html> (use `data-icon="\ueXXX"`).
+- The magnifying glass uses the native Lichess search SVG with an inline SVG fallback.
+- Font icons: <https://lichess.org/assets/oops/font.html> (use `data-icon="\ueXXX"`).
 
 ## Background tabs and chapter controls
 

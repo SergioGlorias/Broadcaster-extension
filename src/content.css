@@ -33,7 +33,15 @@
 .relay-admin :is(.lbt-analyse-round, .lbt-check-round):disabled {
   cursor: wait;
 }
-.relay-admin :is(.lbt-reset-round, .lbt-analyse-round, .lbt-check-round)::before {
+.relay-admin .lbt-check-round > svg {
+  transform: scale(1.2);
+  transform-origin: center;
+  width: 1em;
+  height: 1em;
+  vertical-align: -.125em;
+  pointer-events: none;
+}
+.relay-admin :is(.lbt-reset-round, .lbt-analyse-round)::before {
   font-family: lichess;
   content: attr(data-icon);
 }

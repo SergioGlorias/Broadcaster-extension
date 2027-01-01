@@ -137,7 +137,22 @@
   // ---- Icons ----------------------------------------------------------------
   // https://lichess.org/assets/oops/font.html
   lbt.icons = {
-    search: '\ue057', // Search
+    search() {
+      const native = document.querySelector('.relay-tour__side__search svg');
+      if (native) return native.cloneNode(true);
+
+      // The manager can render before the native search control.
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('viewBox', '0 0 24 24');
+      const path = document.createElementNS(svg.namespaceURI, 'path');
+      path.setAttribute('d', 'M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0 M16 16l5 5');
+      path.setAttribute('fill', 'none');
+      path.setAttribute('stroke', 'currentColor');
+      path.setAttribute('stroke-width', '2.5');
+      path.setAttribute('stroke-linecap', 'round');
+      svg.append(path);
+      return svg;
+    },
     reload: '\ue078', // Reload
     trash: '\ue04f', // Trash
     microscope: '\ue01f', // Microscope
@@ -236,7 +251,7 @@
       if ($tools.children('.' + className).length) return;
       const $btn = $('<button type="button">')
         .addClass('lbt-manager ' + className)
-        .attr({ 'data-icon': icon, title, 'aria-label': title })
+        .attr({ title, 'aria-label': title })
         .prop('disabled', disabled())
         .on('click', e => {
           e.preventDefault();
@@ -244,6 +259,12 @@
           const id = lbt.roundId();
           if (id && !$btn.prop('disabled')) onClick(id, $btn, e);
         });
+      if (typeof icon === 'function') {
+        const svg = icon();
+        svg.setAttribute('aria-hidden', 'true');
+        svg.setAttribute('focusable', 'false');
+        $btn.append(svg);
+      } else $btn.attr('data-icon', icon);
       // Keep the reset action last, including after a redraw.
       const $reset = $tools.children('.lbt-reset-round');
       if ($reset.length) $reset.before($btn);
